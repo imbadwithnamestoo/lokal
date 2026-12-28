@@ -7,33 +7,55 @@
   let {
     displayed,
     selectedId,
+    playing = false,
     openMenuTrackId,
+    playlists = [],
+    pickedIds = [],
+    anchorId = null,
     filter = $bindable("All"),
+    coverUrl,
     onPlayAll,
     onShuffleAll,
     onRowClick,
+    onTogglePick,
+    onPickRange,
     onToggleMenu,
     onCloseMenu,
+    onContextMenu,
     onPlay,
     onPlayNext,
     onAddToQueue,
+    onAddToPlaylist,
+    onCreatePlaylistWith,
     onGoToAlbum,
     onGoToArtist,
+    onEditMetadata,
   }: {
     displayed: Track[];
     selectedId: string | null;
+    playing?: boolean;
     openMenuTrackId: string | null;
+    playlists?: { id: string; name: string }[];
+    pickedIds?: string[];
+    anchorId?: string | null;
     filter?: "All" | "Hi-Res";
+    coverUrl: (t: Track | null) => string | null;
     onPlayAll: (tracks: Track[]) => void;
     onShuffleAll: (tracks: Track[]) => void;
     onRowClick: (t: Track) => void;
+    onTogglePick: (trackId: string) => void;
+    onPickRange: (ids: string[]) => void;
     onToggleMenu: (id: string) => void;
     onCloseMenu: () => void;
+    onContextMenu: (t: Track, x: number, y: number) => void;
     onPlay: (t: Track) => void;
     onPlayNext: (t: Track) => void;
     onAddToQueue: (t: Track) => void;
+    onAddToPlaylist: (trackId: string, playlistId: string) => void;
+    onCreatePlaylistWith: (trackId: string) => void;
     onGoToAlbum: (t: Track) => void;
     onGoToArtist: (t: Track) => void;
+    onEditMetadata: (t: Track) => void;
   } = $props();
 </script>
 
@@ -74,13 +96,24 @@
 <TrackTable
   tracks={displayed}
   {selectedId}
+  {playing}
   {openMenuTrackId}
+  {playlists}
+  {pickedIds}
+  {anchorId}
+  {coverUrl}
   onRowClick={onRowClick}
+  {onTogglePick}
+  {onPickRange}
   {onToggleMenu}
   {onCloseMenu}
+  {onContextMenu}
   {onPlay}
   {onPlayNext}
   {onAddToQueue}
+  {onAddToPlaylist}
+  {onCreatePlaylistWith}
   {onGoToAlbum}
   {onGoToArtist}
+  {onEditMetadata}
 />

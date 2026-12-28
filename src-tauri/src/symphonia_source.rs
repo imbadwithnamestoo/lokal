@@ -1,8 +1,9 @@
+use crate::equalizer::EqProcessor;
 use rodio::Source;
 use std::fs::File;
 use std::path::Path;
 use std::time::Duration;
-use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::{CODEC_TYPE_NULL, DecoderOptions};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
@@ -20,10 +21,18 @@ pub struct SymphoniaSource {
     current_buf: Vec<f32>,
     buf_idx: usize,
     finished: bool,
+    gain: f32,
+    viz_buf: Vec<f32>,
+    viz_sum: f32,
+    viz_ch: u16,
+    eq: EqProcessor,
+    eq_channel: usize,
 }
 
+const VIZ_CHUNK: usize = 1024;
+
 impl SymphoniaSource {
-    pub fn new(path: &Path) -> Result<Self, String> {
+    pub fn new(path: &Path, gain: f32) -> Result<Self, String> {
         let file = File::open(path).map_err(|e| e.to_string())?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
 
@@ -75,6 +84,12 @@ impl SymphoniaSource {
             current_buf: Vec::new(),
             buf_idx: 0,
             finished: false,
+            gain,
+            viz_buf: Vec::with_capacity(VIZ_CHUNK),
+            viz_sum: 0.0,
+            viz_ch: 0,
+            eq: EqProcessor::new(sample_rate, channels),
+            eq_channel: 0,
         })
     }
 
@@ -124,8 +139,31 @@ impl Iterator for SymphoniaSource {
                 return None;
             }
         }
-        let sample = self.current_buf[self.buf_idx];
+        let raw = self.current_buf[self.buf_idx];
         self.buf_idx += 1;
+
+        let channel = self.eq_channel;
+        let channels = self.channels.max(1);
+        self.eq_channel = (channel + 1) % channels as usize;
+        let gained = if self.gain == 1.0 {
+            raw
+        } else {
+            raw * self.gain
+        };
+        let sample = self.eq.process(channel, gained);
+
+        self.viz_sum += sample;
+        self.viz_ch += 1;
+        if self.viz_ch >= channels {
+            self.viz_buf.push(self.viz_sum / channels as f32);
+            self.viz_sum = 0.0;
+            self.viz_ch = 0;
+            if self.viz_buf.len() >= VIZ_CHUNK {
+                crate::visualizer::push_chunk(&self.viz_buf, self.sample_rate);
+                self.viz_buf.clear();
+            }
+        }
+
         Some(sample)
     }
 }
@@ -164,6 +202,12 @@ impl Source for SymphoniaSource {
         self.current_buf.clear();
         self.buf_idx = 0;
         self.finished = false;
+        self.viz_buf.clear();
+        self.viz_sum = 0.0;
+        self.viz_ch = 0;
+        self.eq.reset();
+        self.eq_channel = 0;
+        crate::visualizer::clear();
         self.fill_buffer();
         Ok(())
     }

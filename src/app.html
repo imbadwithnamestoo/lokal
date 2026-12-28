@@ -3,8 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <link rel="icon" href="%sveltekit.assets%/favicon.png" />
+    <link rel="apple-touch-icon" href="%sveltekit.assets%/icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Tauri + SvelteKit + Typescript App</title>
+    <title>Lokal</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem("lokal_preferences");
+          var p = raw ? JSON.parse(raw) : null;
+          var theme = p && (p.theme === "light" || p.theme === "dark" || p.theme === "system")
+            ? p.theme
+            : "dark";
+          if (theme === "system") {
+            theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          }
+          document.documentElement.dataset.theme = theme;
+          if (p && typeof p.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(p.accent)) {
+            document.documentElement.style.setProperty("--accent", p.accent);
+          }
+        } catch (e) {}
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">

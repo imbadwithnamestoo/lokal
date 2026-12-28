@@ -8,46 +8,69 @@
   let {
     albums,
     selectedAlbum,
+    selectedAlbumEntry = null,
     onSelectAlbum,
     favorites,
     selectedId,
+    playing = false,
     openMenuTrackId,
+    playlists = [],
+    pickedIds = [],
+    anchorId = null,
     coverUrl,
     onToggleFavorite,
     onPlayAlbum,
     onShuffleAlbum,
     onRowClick,
+    onTogglePick,
+    onPickRange,
     onToggleMenu,
     onCloseMenu,
+    onContextMenu,
     onPlay,
     onPlayNext,
     onAddToQueue,
+    onAddToPlaylist,
+    onCreatePlaylistWith,
     onGoToAlbum,
     onGoToArtist,
+    onEditMetadata,
   }: {
     albums: any[];
     selectedAlbum: string | null;
+    selectedAlbumEntry?: any | null;
     onSelectAlbum: (key: string | null) => void;
     favorites: string[];
     selectedId: string | null;
+    playing?: boolean;
     openMenuTrackId: string | null;
+    playlists?: { id: string; name: string }[];
+    pickedIds?: string[];
+    anchorId?: string | null;
     coverUrl: (t: Track | null) => string | null;
     onToggleFavorite: (key: string) => void;
     onPlayAlbum: (tracks: Track[]) => void;
     onShuffleAlbum: (tracks: Track[]) => void;
     onRowClick: (t: Track) => void;
+    onTogglePick: (trackId: string) => void;
+    onPickRange: (ids: string[]) => void;
     onToggleMenu: (id: string) => void;
     onCloseMenu: () => void;
+    onContextMenu: (t: Track, x: number, y: number) => void;
     onPlay: (t: Track) => void;
     onPlayNext: (t: Track) => void;
     onAddToQueue: (t: Track) => void;
+    onAddToPlaylist: (trackId: string, playlistId: string) => void;
+    onCreatePlaylistWith: (trackId: string) => void;
     onGoToAlbum: (t: Track) => void;
     onGoToArtist: (t: Track) => void;
+    onEditMetadata: (t: Track) => void;
   } = $props();
+
+  let entry = $derived(selectedAlbumEntry ?? albums.find((a) => a.key === selectedAlbum) ?? null);
 </script>
 
 {#if selectedAlbum}
-  {@const entry = albums.find((a) => a.key === selectedAlbum)}
   <button onclick={() => onSelectAlbum(null)} class="text-xs text-[var(--muted)] hover:text-[var(--text)] mb-4">
     ← Back to Albums
   </button>
@@ -106,17 +129,28 @@
   <TrackTable
     tracks={entry?.tracks ?? []}
     {selectedId}
+    {playing}
     {openMenuTrackId}
+    {playlists}
+    {pickedIds}
+    {anchorId}
     showAlbum={false}
     showArtist={false}
+    {coverUrl}
     onRowClick={(t) => onRowClick(t)}
+    {onTogglePick}
+    {onPickRange}
     {onToggleMenu}
     {onCloseMenu}
+    {onContextMenu}
     {onPlay}
     {onPlayNext}
     {onAddToQueue}
+    {onAddToPlaylist}
+    {onCreatePlaylistWith}
     {onGoToAlbum}
     {onGoToArtist}
+    {onEditMetadata}
   />
 {:else}
   <h2 class="text-sm font-semibold mb-4">Albums ({albums.length})</h2>
@@ -124,12 +158,31 @@
     {#each albums as a}
       <div class="text-left group relative">
         <button onclick={() => onSelectAlbum(a.key)} class="w-full text-left">
-          <div class="aspect-square rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
+          <div class="relative aspect-square rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
             {#if coverUrl(a.cover)}
               <img src={coverUrl(a.cover)} alt={a.album} class="w-full h-full object-cover" />
             {:else}
               <span class="text-2xl opacity-30">♪</span>
             {/if}
+            <span
+              role="button"
+              tabindex="0"
+              onclick={(e) => {
+                e.stopPropagation();
+                onPlayAlbum(a.tracks);
+              }}
+              onkeydown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  onPlayAlbum(a.tracks);
+                }
+              }}
+              class="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[var(--accent)] text-white flex items-center justify-center shadow-lg shadow-black/40 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 transition"
+              title="Play album"
+            >
+              <Play size={15} fill="currentColor" class="ml-0.5" />
+            </span>
           </div>
           <div class="text-xs font-medium truncate">{a.album}</div>
           <div class="text-[11px] text-[var(--muted)] truncate">{a.artist}</div>

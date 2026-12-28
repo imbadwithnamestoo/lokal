@@ -2,26 +2,31 @@
 
 A lightweight local music player for Linux, built with Tauri, Rust, Svelte, and Tailwind CSS.
 
-Lokal scans your local music folder, reads embedded metadata and cover art, and plays your library natively without any cloud or account.
+Lokal scans a local music folder, reads embedded metadata and cover art, and plays your library natively with no cloud account. Lyrics can optionally be fetched from LRCLIB.
 
 ## Features
 
-- Local library scanning (MP3, FLAC, OGG, M4A, WAV)
-- Embedded metadata and album art extraction
-- Persistent library cache for fast startup
-- Library, Artists, Albums, and Tracks views
-- Real-time search across tracks, artists, and albums
+- Scans MP3, FLAC, OGG, M4A, and WAV files with embedded tags and cover art
+- Library views for Tracks, Artists, Albums, and Favorites, plus live search
+- Playlists: create, rename, delete, reorder, and add or remove tracks
+- Play / shuffle albums and track lists, with shuffle and repeat (Off / All / One)
 - Queue panel with reorder, remove, and clear
-- Play / Shuffle for albums and track lists
-- Shuffle and Repeat (Off / All / One)
-- Native audio playback with instant seeking
-- Editable music folder path
-- Favorites for albums
+- Metadata editor and multi-select track actions
+- Gapless playback and configurable crossfade (1–12 seconds)
+- ReplayGain volume normalization (Off / Track / Album)
+- 10-band equalizer with presets and automatic headroom
+- Audio output device selection
+- Sleep timer with presets, custom duration, and fade-out
+- Synced and plain lyrics (.lrc), lyrics panel and theater mode, optional auto-fetch and library fetch from LRCLIB
+- Visualizer, mini player, and desktop media controls (MPRIS)
+- Playback session restore (queue, track, position, shuffle/repeat)
+- Light, dark, and system themes with custom accent colors
+- One-click per-user desktop install/uninstall on Linux (app menu entry and icons)
 
 ## Tech Stack
 
 - **Shell:** Tauri v2
-- **Backend:** Rust (`lofty`, `walkdir`, `rodio`, `symphonia`)
+- **Backend:** Rust (`lofty`, `walkdir`, `rodio`, `symphonia`, `souvlaki`, `reqwest`)
 - **Frontend:** SvelteKit + TypeScript + Tailwind CSS
 - **Icons:** lucide-svelte
 
@@ -31,7 +36,7 @@ Lokal scans your local music folder, reads embedded metadata and cover art, and 
 
 ```bash
 sudo pacman -S --needed base-devel webkit2gtk-4.1 curl wget file openssl \
-  librsvg cmake clang nodejs npm
+  alsa-lib dbus librsvg cmake clang nodejs npm
 ```
 
 ### Debian / Ubuntu
@@ -47,6 +52,8 @@ sudo apt install -y \
   libwebkit2gtk-4.1-dev \
   libayatana-appindicator3-dev \
   librsvg2-dev \
+  libasound2-dev \
+  libdbus-1-dev \
   patchelf \
   cmake \
   clang \
@@ -64,7 +71,7 @@ source "$HOME/.cargo/env"
 ## Development
 
 ```bash
-git clone https://github.com/your-username/lokal.git
+git clone https://github.com/imbadwithnamestoo/lokal
 cd lokal
 npm install
 npm run tauri dev
@@ -87,18 +94,44 @@ Outputs:
 ./src-tauri/target/release/lokal
 ```
 
+## Desktop Install
+
+A release build can install itself from **Settings → Desktop** on Linux, without sudo. It copies the app to `~/.local/bin/lokal` (or `$XDG_BIN_HOME`), adds `~/.local/share/applications/lokal.desktop`, and installs icons under `~/.local/share/icons/hicolor/`.
+
+Uninstalling removes the app, menu entry, and icons, and can optionally delete app data.
+
+## Settings
+
+- **Library:** music folder (type a path or browse), rescan
+- **Appearance:** theme and accent color
+- **Playback:** gapless, crossfade, normalization, equalizer, output device
+- **Lyrics:** auto-fetch and library-wide lyrics fetch
+- **Storage:** storage usage, clear cache, reset app data
+- **Desktop:** install/uninstall
+- **Shortcuts:** shortcut reference
+
+The default music folder is `$HOME/Music`.
+
 ## Data Locations
 
-Lokal stores its cache and settings under Tauri's app cache directory:
+Lokal follows the XDG base directory layout on Linux (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `XDG_CACHE_HOME` are respected):
 
 ```text
+~/.config/com.imbad.lokal/
+└── config.json     # music folder, playback, appearance, and lyric preferences
+
+~/.local/share/com.imbad.lokal/
+├── playlists.json  # user playlists
+└── session.json    # last playback queue and position
+
 ~/.cache/com.imbad.lokal/
 ├── tracks.json     # cached scanned library
-├── config.json     # saved music folder path
 └── covers/         # extracted album art
 ```
 
-The default music folder is `$HOME/Music`. You can change it from the path input in the top bar and press Enter to rescan.
+On first launch, Lokal moves any existing `config.json`, `playlists.json`, and `session.json` from the old cache directory into the new locations.
+
+Fetched lyrics are saved as `.lrc` files next to the audio files. **Clear cache** removes only the rebuildable library index and covers. **Reset app data** deletes settings, playlists, session, and cache, then closes Lokal; music and lyric files are left untouched.
 
 ## Keyboard Shortcuts
 
@@ -107,7 +140,11 @@ The default music folder is `$HOME/Music`. You can change it from the path input
 | `Space` | Play / Pause |
 | `←` / `→` | Seek -5s / +5s |
 | `Ctrl + ←` / `Ctrl + →` | Previous / Next track |
-| `Esc` | Close menu / blur search |
+| `Ctrl + A` | Select all tracks in the current view |
+| `M` | Toggle mini player |
+| `Ctrl/⌘ + Click` | Toggle a track in the selection |
+| `Shift + Click` | Select a range of tracks |
+| `Esc` | Close menu/dialog, clear selection, exit theater or mini player |
 
 ## License
 

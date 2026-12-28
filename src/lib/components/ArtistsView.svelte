@@ -13,20 +13,30 @@
     artistTracks,
     favorites,
     selectedId,
+    playing = false,
     openMenuTrackId,
+    playlists = [],
+    pickedIds = [],
+    anchorId = null,
     coverUrl,
     onOpenAlbum,
     onToggleFavorite,
     onPlayArtist,
     onShuffleArtist,
     onRowClick,
+    onTogglePick,
+    onPickRange,
     onToggleMenu,
     onCloseMenu,
+    onContextMenu,
     onPlay,
     onPlayNext,
     onAddToQueue,
+    onAddToPlaylist,
+    onCreatePlaylistWith,
     onGoToAlbum,
     onGoToArtist,
+    onEditMetadata,
   }: {
     artists: any[];
     selectedArtist: string | null;
@@ -35,20 +45,30 @@
     artistTracks: Track[];
     favorites: string[];
     selectedId: string | null;
+    playing?: boolean;
     openMenuTrackId: string | null;
+    playlists?: { id: string; name: string }[];
+    pickedIds?: string[];
+    anchorId?: string | null;
     coverUrl: (t: Track | null) => string | null;
     onOpenAlbum: (key: string) => void;
     onToggleFavorite: (key: string) => void;
     onPlayArtist: (tracks: Track[]) => void;
     onShuffleArtist: (tracks: Track[]) => void;
     onRowClick: (t: Track) => void;
+    onTogglePick: (trackId: string) => void;
+    onPickRange: (ids: string[]) => void;
     onToggleMenu: (id: string) => void;
     onCloseMenu: () => void;
+    onContextMenu: (t: Track, x: number, y: number) => void;
     onPlay: (t: Track) => void;
     onPlayNext: (t: Track) => void;
     onAddToQueue: (t: Track) => void;
+    onAddToPlaylist: (trackId: string, playlistId: string) => void;
+    onCreatePlaylistWith: (trackId: string) => void;
     onGoToAlbum: (t: Track) => void;
     onGoToArtist: (t: Track) => void;
+    onEditMetadata: (t: Track) => void;
   } = $props();
 </script>
 
@@ -85,12 +105,31 @@
         {#each artistAlbums as a}
           <div class="text-left group relative">
             <button onclick={() => onOpenAlbum(a.key)} class="w-full text-left">
-              <div class="aspect-square rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
+              <div class="relative aspect-square rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
                 {#if coverUrl(a.cover)}
                   <img src={coverUrl(a.cover)} alt={a.album} class="w-full h-full object-cover" />
                 {:else}
                   <span class="text-2xl opacity-30">♪</span>
                 {/if}
+                <span
+                  role="button"
+                  tabindex="0"
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    onPlayArtist(a.tracks);
+                  }}
+                  onkeydown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      onPlayArtist(a.tracks);
+                    }
+                  }}
+                  class="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[var(--accent)] text-white flex items-center justify-center shadow-lg shadow-black/40 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 transition"
+                  title="Play album"
+                >
+                  <Play size={15} fill="currentColor" class="ml-0.5" />
+                </span>
               </div>
               <div class="text-xs font-medium truncate">{a.album}</div>
               <div class="text-[11px] text-[var(--muted)] truncate">{a.tracks.length} tracks</div>
@@ -114,36 +153,74 @@
 
   <section>
     <h2 class="text-sm font-semibold mb-3">All Tracks</h2>
-    <TrackTable
-      tracks={artistTracks}
-      {selectedId}
-      {openMenuTrackId}
-      showArtist={false}
-      onRowClick={onRowClick}
-      {onToggleMenu}
-      {onCloseMenu}
-      {onPlay}
-      {onPlayNext}
-      {onAddToQueue}
-      {onGoToAlbum}
-      {onGoToArtist}
-    />
+    {#if artistTracks.length === 0}
+      <div class="text-xs text-[var(--muted)] bg-[var(--panel)] border border-[var(--border)] rounded-xl px-4 py-6">
+        No tracks match your search.
+      </div>
+    {:else}
+      <TrackTable
+        tracks={artistTracks}
+        {selectedId}
+        {playing}
+        {openMenuTrackId}
+        {playlists}
+        {pickedIds}
+        {anchorId}
+        showArtist={false}
+        {coverUrl}
+        onRowClick={onRowClick}
+        {onTogglePick}
+        {onPickRange}
+        {onToggleMenu}
+        {onCloseMenu}
+        {onContextMenu}
+        {onPlay}
+        {onPlayNext}
+        {onAddToQueue}
+        {onAddToPlaylist}
+        {onCreatePlaylistWith}
+        {onGoToAlbum}
+        {onGoToArtist}
+    {onEditMetadata}
+      />
+    {/if}
   </section>
 {:else}
   <h2 class="text-sm font-semibold mb-4">Artists ({artists.length})</h2>
   <div class="grid grid-cols-5 gap-5">
     {#each artists as a}
-      <button onclick={() => onSelectArtist(a.artist)} class="text-left group">
-        <div class="aspect-square rounded-full bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
-          {#if coverUrl(a.cover)}
-            <img src={coverUrl(a.cover)} alt={a.artist} class="w-full h-full object-cover" />
-          {:else}
-            <span class="text-2xl opacity-30">♪</span>
-          {/if}
-        </div>
-        <div class="text-xs font-medium truncate text-center">{a.artist}</div>
-        <div class="text-[11px] text-[var(--muted)] truncate text-center">{a.trackCount} tracks</div>
-      </button>
+      <div class="text-left group relative">
+        <button onclick={() => onSelectArtist(a.artist)} class="w-full text-left">
+          <div class="relative aspect-square rounded-full bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
+            {#if coverUrl(a.cover)}
+              <img src={coverUrl(a.cover)} alt={a.artist} class="w-full h-full object-cover" />
+            {:else}
+              <span class="text-2xl opacity-30">♪</span>
+            {/if}
+            <span
+              role="button"
+              tabindex="0"
+              onclick={(e) => {
+                e.stopPropagation();
+                onPlayArtist(a.tracks);
+              }}
+              onkeydown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  onPlayArtist(a.tracks);
+                }
+              }}
+              class="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[var(--accent)] text-white flex items-center justify-center shadow-lg shadow-black/40 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 transition"
+              title="Play artist"
+            >
+              <Play size={15} fill="currentColor" class="ml-0.5" />
+            </span>
+          </div>
+          <div class="text-xs font-medium truncate text-center">{a.artist}</div>
+          <div class="text-[11px] text-[var(--muted)] truncate text-center">{a.trackCount} tracks</div>
+        </button>
+      </div>
     {/each}
   </div>
 {/if}
