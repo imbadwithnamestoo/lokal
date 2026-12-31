@@ -5,6 +5,7 @@
   import { notifyError } from "../toast.svelte";
   import { onMount } from "svelte";
   import type { Track } from "../types";
+  import { albumArtistOf } from "../library.svelte";
   import { formatDuration } from "../mock";
   import {
     clearSeekPending,
@@ -470,9 +471,9 @@
         <button
           onclick={() => onGoToArtist?.(track)}
           class="block text-xs text-[var(--muted)] truncate max-w-full hover:text-[var(--text)] transition text-left"
-          title={track.artist}
+          title={albumArtistOf(track)}
         >
-          {track.artist}
+          {albumArtistOf(track)}
         </button>
       {:else}
         <div class="text-sm font-medium truncate">No track selected</div>

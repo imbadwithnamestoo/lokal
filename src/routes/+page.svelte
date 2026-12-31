@@ -5,6 +5,7 @@
   import ArrowLeft from "lucide-svelte/icons/arrow-left";
   import ArrowRight from "lucide-svelte/icons/arrow-right";
   import Settings from "lucide-svelte/icons/settings";
+  import RefreshCw from "lucide-svelte/icons/refresh-cw";
   import Sidebar from "../lib/components/Sidebar.svelte";
   import NowPlaying from "../lib/components/NowPlaying.svelte";
   import PlayerBar from "../lib/components/PlayerBar.svelte";
@@ -24,7 +25,13 @@
   import ArtistsView from "../lib/components/ArtistsView.svelte";
   import TracksView from "../lib/components/TracksView.svelte";
   import PlaylistsView from "../lib/components/PlaylistsView.svelte";
+  import LibraryFilterBar from "../lib/components/LibraryFilterBar.svelte";
   import type { Track } from "../lib/types";
+  import {
+    collectGenres,
+    collectDecades,
+    decadeLabel,
+  } from "../lib/libraryFilters";
   import {
     libraryState,
     loadFavorites,
@@ -33,10 +40,18 @@
     loadOrScanLibrary,
     applyMusicDir,
     scanLibrary,
+    cancelScan,
+    type ScanProgress,
     displayedTracks,
+    currentTrackPredicate,
     buildAlbums,
     buildArtists,
     favoriteAlbumsFrom,
+    albumArtistOf,
+    albumKeyFor,
+    applyTrackUpdates,
+    compareAlbumTrackOrder,
+    migrateStoredFavoriteKeys,
   } from "../lib/library.svelte";
   import {
     playerState,
@@ -65,6 +80,18 @@
   } from "../lib/settings.svelte";
   import { exitMiniMode, toggleMiniMode } from "../lib/windowMode.svelte";
   import {
+    historyState,
+    loadHistory,
+    flushHistory,
+    tickListening,
+  } from "../lib/history.svelte";
+  import {
+    loadTrackSort,
+    saveTrackSort,
+    sortTracks,
+    type TrackSort,
+  } from "../lib/trackSort";
+  import {
     persistPlaybackSession,
     restorePlaybackSession,
   } from "../lib/session.svelte";
@@ -87,23 +114,26 @@
     album: string | null;
     artist: string | null;
     playlist: string | null;
+    genres?: string[];
+    decades?: number[];
   };
 
   let openMenuTrackId = $state<string | null>(null);
   let contextMenu = $state<{ track: Track; x: number; y: number } | null>(null);
-  let fading = $state(false);
   let settingsOpen = $state(false);
   let playlistDialogOpen = $state(false);
-  let editingTrack = $state<Track | null>(null);
+  let editingTracks = $state<Track[] | null>(null);
   let autoLyricsPath: string | null = null;
   let pendingPlaylistTrackId = $state<string | null>(null);
   let pickedIds = $state<string[]>([]);
   let anchorId = $state<string | null>(null);
   let fetchingLyrics = $state(false);
   let lyricsProgress = $state<{ done: number; total: number; title: string } | null>(null);
+  let scanProgress = $derived(libraryState.scanProgress);
 
   let sessionReady = $state(false);
   let view = $state("Library");
+  let trackSort = $state<TrackSort>({ key: "default", dir: "asc" });
   let selectedAlbum = $state<string | null>(null);
   let selectedArtist = $state<string | null>(null);
   let selectedPlaylist = $state<string | null>(null);
@@ -123,18 +153,8 @@
 
   $effect(() => {
     transitionKey;
-    fading = true;
     pickedIds = [];
     anchorId = null;
-    let cancelled = false;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (!cancelled) fading = false;
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
   });
 
   function pushHistory(next: NavState) {
@@ -150,6 +170,8 @@
     selectedAlbum = state.album;
     selectedArtist = state.artist;
     selectedPlaylist = state.playlist;
+    libraryState.genres = state.genres ?? [];
+    libraryState.decades = state.decades ?? [];
   }
 
   function goBack() {
@@ -176,7 +198,23 @@
 
     (async () => {
       loadFavorites();
+      trackSort = loadTrackSort();
 
+      addCleanup(
+        await listen("tray:play-pause", () => {
+          void togglePlay();
+        })
+      );
+      addCleanup(
+        await listen("tray:next", () => {
+          playNextQueueItem();
+        })
+      );
+      addCleanup(
+        await listen("tray:prev", () => {
+          playPrevQueueItem();
+        })
+      );
       addCleanup(
         await listen("mpris:next", () => {
           playNextQueueItem();
@@ -200,6 +238,17 @@
           }
         )
       );
+      addCleanup(
+        await listen<ScanProgress>("library:progress", (e) => {
+          if (libraryState.searching) libraryState.scanProgress = e.payload;
+        })
+      );
+      addCleanup(
+        await listen<Track[]>("library:updated", (e) => {
+          libraryState.tracks = e.payload;
+          migrateStoredFavoriteKeys();
+        })
+      );
 
       await loadPreferences();
       if (settingsState.outputDevice) {
@@ -207,6 +256,7 @@
       }
       await initMusicDir();
       await loadPlaylistsFromDisk();
+      await loadHistory();
       await loadOrScanLibrary();
       await restorePlaybackSession(libraryState.tracks);
       sessionReady = true;
@@ -217,11 +267,16 @@
       const onVisibilityChange = () => {
         if (document.visibilityState === "hidden") saveSession();
       };
+      const onPageHide = () => {
+        void flushHistory();
+      };
       window.addEventListener("pagehide", saveSession);
+      window.addEventListener("pagehide", onPageHide);
       document.addEventListener("visibilitychange", onVisibilityChange);
       const sessionInterval = setInterval(saveSession, 3000);
       addCleanup(() => {
         window.removeEventListener("pagehide", saveSession);
+        window.removeEventListener("pagehide", onPageHide);
         document.removeEventListener("visibilitychange", onVisibilityChange);
         clearInterval(sessionInterval);
       });
@@ -242,6 +297,23 @@
     const playing = playerState.playing;
     void playing;
     void persistPlaybackSession();
+  });
+
+  // Count a play only after the track has actually been listened to for
+  // long enough, using wall-clock time while playback is active.
+  $effect(() => {
+    const track = playerState.selected;
+    if (!track || !playerState.playing) return;
+    let last = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const elapsed = Math.min(30, (now - last) / 1000);
+      last = now;
+      const current = playerState.selected;
+      if (!playerState.playing || !current || current.id !== track.id) return;
+      tickListening(current, elapsed);
+    }, 1000);
+    return () => clearInterval(timer);
   });
 
   $effect(() => {
@@ -454,16 +526,27 @@
   function openMetadataEditor(track: Track) {
     contextMenu = null;
     openMenuTrackId = null;
-    editingTrack = track;
+    editingTracks = [track];
   }
 
-  function handleMetadataSaved(updated: Track) {
-    const replace = (t: Track) => (t.id === updated.id ? updated : t);
-    libraryState.tracks = libraryState.tracks.map(replace);
+  function openBulkMetadataEditor() {
+    const list = pickedTracks;
+    if (list.length === 0) return;
+    contextMenu = null;
+    openMenuTrackId = null;
+    editingTracks = list;
+  }
+
+  function handleTracksUpdated(updated: Track[]) {
+    if (updated.length === 0) return;
+    const byPath = new Map(updated.map((t) => [t.path, t]));
+    const replace = (t: Track) => byPath.get(t.path) ?? t;
+    applyTrackUpdates(updated);
     playerState.queue = playerState.queue.map(replace);
     playerState.originalQueue = playerState.originalQueue.map(replace);
-    if (playerState.selected?.id === updated.id) {
-      playerState.selected = updated;
+    if (playerState.selected) {
+      const current = byPath.get(playerState.selected.path);
+      if (current) playerState.selected = current;
     }
   }
 
@@ -496,7 +579,7 @@
   function goToAlbum(track: Track) {
     pushHistory({
       view: "Albums",
-      album: `${track.artist}::${track.album}`,
+      album: albumKeyFor(track),
       artist: null,
       playlist: null,
     });
@@ -506,7 +589,7 @@
     pushHistory({
       view: "Artists",
       album: null,
-      artist: track.artist,
+      artist: albumArtistOf(track),
       playlist: null,
     });
   }
@@ -521,6 +604,37 @@
 
   function navigate(v: string) {
     pushHistory({ view: v, album: null, artist: null, playlist: null });
+  }
+
+  function selectGenre(genre: string) {
+    const key = genre.toLowerCase();
+    const active = libraryState.genres.some((g) => g.toLowerCase() === key);
+    const genres = active
+      ? libraryState.genres.filter((g) => g.toLowerCase() !== key)
+      : [...libraryState.genres, genre];
+    pushHistory({
+      view: "Tracks",
+      album: null,
+      artist: null,
+      playlist: null,
+      genres,
+      decades: [...libraryState.decades],
+    });
+  }
+
+  function selectDecade(decade: number) {
+    const active = libraryState.decades.includes(decade);
+    const decades = active
+      ? libraryState.decades.filter((d) => d !== decade)
+      : [...libraryState.decades, decade].sort((a, b) => a - b);
+    pushHistory({
+      view: "Tracks",
+      album: null,
+      artist: null,
+      playlist: null,
+      genres: [...libraryState.genres],
+      decades,
+    });
   }
 
   function setAlbumSelection(key: string | null) {
@@ -628,25 +742,91 @@
     }
   }
 
-  function matchesQuery(t: Track, q: string): boolean {
-    return (
-      t.title.toLowerCase().includes(q) ||
-      t.artist.toLowerCase().includes(q) ||
-      t.album.toLowerCase().includes(q)
+  let displayed = $derived(
+    sortTracks(displayedTracks(), trackSort, historyState.tracks)
+  );
+  let recentView = $derived(
+    view === "Recently Added" ||
+      view === "Recently Played" ||
+      view === "Most Played"
+  );
+  function recentFallbackSort(currentView: string): TrackSort {
+    if (currentView === "Recently Added") return { key: "added", dir: "desc" };
+    if (currentView === "Recently Played") {
+      return { key: "last_played", dir: "desc" };
+    }
+    return { key: "plays", dir: "desc" };
+  }
+  let recentSort = $derived<TrackSort>(
+    trackSort.key === "default" ? recentFallbackSort(view) : trackSort
+  );
+  let recentTracks = $derived.by(() => {
+    if (!recentView) return [] as Track[];
+    const matches = currentTrackPredicate();
+    const stats = historyState.tracks;
+    if (view === "Recently Added") {
+      return sortTracks(
+        libraryState.tracks.filter((t) => matches(t)),
+        recentSort,
+        stats
+      );
+    }
+    if (view === "Recently Played") {
+      return sortTracks(
+        libraryState.tracks.filter(
+          (t) => matches(t) && (stats[t.id]?.last_played_secs ?? 0) > 0
+        ),
+        recentSort,
+        stats
+      );
+    }
+    return sortTracks(
+      libraryState.tracks.filter(
+        (t) => matches(t) && (stats[t.id]?.play_count ?? 0) > 0
+      ),
+      recentSort,
+      stats
     );
+  });
+  let activeTrackList = $derived(recentView ? recentTracks : displayed);
+  let activeTrackSort = $derived(recentView ? recentSort : trackSort);
+  let recentEmptyMessage = $derived(
+    view === "Recently Added"
+      ? "No tracks match your filters."
+      : view === "Recently Played"
+        ? "Nothing played yet. Tracks you play will show up here."
+        : "No play counts yet. Play some tracks to build your history."
+  );
+
+  function setTrackSort(next: TrackSort) {
+    trackSort = next;
+    saveTrackSort(next);
   }
 
-  let displayed = $derived(displayedTracks());
   let albums = $derived(buildAlbums(true));
   let allAlbums = $derived(buildAlbums(false));
   let favoriteAlbums = $derived(favoriteAlbumsFrom(allAlbums));
   let artists = $derived(buildArtists());
+  let genreOptions = $derived(collectGenres(libraryState.tracks));
+  let decadeOptions = $derived(collectDecades(libraryState.tracks));
+  let tracksHeading = $derived.by(() => {
+    const parts: string[] = [];
+    if (libraryState.genres.length > 0) parts.push(libraryState.genres.join(" + "));
+    if (libraryState.decades.length > 0) {
+      const labels = [...libraryState.decades]
+        .sort((a, b) => a - b)
+        .map(decadeLabel);
+      parts.push(labels.join(" + "));
+    }
+    return parts.length > 0 ? parts.join(" · ") : "All Tracks";
+  });
+  let activeHeading = $derived(recentView ? view : tracksHeading);
   let artistTracks = $derived.by(() => {
     if (!selectedArtist) return [] as Track[];
-    const q = libraryState.query.trim().toLowerCase();
-    let list = libraryState.tracks.filter((t) => t.artist === selectedArtist);
-    if (!q) return list;
-    return list.filter((t) => matchesQuery(t, q));
+    const matches = currentTrackPredicate();
+    return libraryState.tracks
+      .filter((t) => albumArtistOf(t) === selectedArtist && matches(t))
+      .sort(compareAlbumTrackOrder);
   });
   let artistAlbums = $derived(
     selectedArtist ? allAlbums.filter((a) => a.artist === selectedArtist) : []
@@ -655,12 +835,13 @@
     if (!selectedAlbum) return null;
     const entry = allAlbums.find((a) => a.key === selectedAlbum);
     if (!entry) return null;
-    const q = libraryState.query.trim().toLowerCase();
-    const tracks = q ? entry.tracks.filter((t) => matchesQuery(t, q)) : entry.tracks;
+    const matches = currentTrackPredicate();
+    const tracks = entry.tracks.filter(matches);
     return { ...entry, tracks };
   });
 
   function currentListTracks(): Track[] {
+    if (recentView) return recentTracks;
     if (view === "Library" || view === "Tracks") return displayed;
     if (view === "Albums" && selectedAlbumEntry) return selectedAlbumEntry.tracks;
     if (view === "Artists" && selectedArtist) return artistTracks;
@@ -672,6 +853,11 @@
     if (!track?.cover_path) return null;
     return convertFileSrc(track.cover_path);
   }
+
+  function baseName(path: string): string {
+    const parts = path.split(/[\\/]/);
+    return parts[parts.length - 1] || path;
+  }
 </script>
 
 <svelte:window onclick={() => closeMenu()} onkeydown={handleKeydown} />
@@ -681,12 +867,23 @@
     <Sidebar
       trackCount={libraryState.tracks.length}
       musicDir={libraryState.musicDir}
+      watching={settingsState.watchLibrary}
       playlists={playlistState.playlists.map((p) => ({ id: p.id, name: p.name }))}
+      genres={genreOptions}
+      decades={decadeOptions}
       active={view}
       activePlaylistId={view === "Playlist" ? selectedPlaylist : null}
+      activeGenres={view === "Tracks" || view === "Library" || recentView
+        ? libraryState.genres
+        : []}
+      activeDecades={view === "Tracks" || view === "Library" || recentView
+        ? libraryState.decades
+        : []}
       onNavigate={navigate}
       onOpenPlaylist={openPlaylist}
       onCreatePlaylist={createPlaylistInteractive}
+      onSelectGenre={selectGenre}
+      onSelectDecade={selectDecade}
     />
 
     <main class="flex-1 flex flex-col min-w-0 overflow-y-auto">
@@ -716,6 +913,50 @@
           </div>
           <SearchBar bind:value={libraryState.query} />
           <div class="ml-auto flex items-center gap-2">
+            {#if libraryState.searching}
+              <div
+                class="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--panel)] px-2.5 py-1.5 text-[11px] text-[var(--muted)]"
+                title={scanProgress?.path || "Scanning library"}
+              >
+                <RefreshCw size={12} class="animate-spin text-[var(--accent)] shrink-0" />
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="truncate max-w-40">
+                      {#if scanProgress && scanProgress.total > 0}
+                        Scanning {scanProgress.done}/{scanProgress.total}
+                        {#if scanProgress.path}
+                          · {baseName(scanProgress.path)}
+                        {/if}
+                      {:else}
+                        Finding music…
+                      {/if}
+                    </span>
+                    {#if scanProgress && (scanProgress.added > 0 || scanProgress.updated > 0 || scanProgress.removed > 0)}
+                      <span class="tabular-nums shrink-0 opacity-80">
+                        {#if scanProgress.added > 0}+{scanProgress.added}{/if}
+                        {#if scanProgress.updated > 0} ~{scanProgress.updated}{/if}
+                        {#if scanProgress.removed > 0} -{scanProgress.removed}{/if}
+                      </span>
+                    {/if}
+                  </div>
+                  {#if scanProgress && scanProgress.total > 0}
+                    <div class="mt-1 h-1 w-36 rounded-full bg-[var(--border)] overflow-hidden">
+                      <div
+                        class="h-full bg-[var(--accent)] transition-all"
+                        style="width: {Math.min(100, Math.round((scanProgress.done / scanProgress.total) * 100))}%"
+                      ></div>
+                    </div>
+                  {/if}
+                </div>
+                <button
+                  onclick={cancelScan}
+                  class="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-hover)] transition"
+                  title="Cancel scan"
+                >
+                  Cancel
+                </button>
+              </div>
+            {/if}
             {#if lyricsProgress}
               <div class="flex items-center gap-2 text-[11px] text-[var(--muted)]">
                 <span class="tabular-nums">
@@ -750,6 +991,7 @@
           onAddToQueue={bulkAddToQueue}
           onAddToPlaylist={bulkAddToPlaylist}
           onCreatePlaylistWith={bulkCreatePlaylist}
+          onEditMetadata={openBulkMetadataEditor}
           onRemoveFromPlaylist={bulkRemoveFromPlaylist}
           onFetchLyrics={bulkFetchLyrics}
           onClear={clearPicks}
@@ -757,13 +999,28 @@
       </header>
 
       <div class="p-6">
-        {#if libraryState.tracks.length === 0 && !libraryState.searching}
+        {#if libraryState.tracks.length === 0 && libraryState.searching}
+          <div class="text-sm text-[var(--muted)] mb-8">
+            Scanning <code>{libraryState.musicDir}</code>…
+          </div>
+        {:else if libraryState.tracks.length === 0}
           <div class="text-sm text-[var(--muted)] mb-8">
             No tracks found in <code>{libraryState.musicDir}</code>.
           </div>
         {/if}
 
-        <div class="view-fade space-y-8 {fading ? 'fading' : ''}">
+        {#key transitionKey}
+        <div class="view-enter space-y-8">
+          {#if (view === "Library" || view === "Tracks" || recentView || view === "Albums" || view === "Artists") && !(view === "Albums" && selectedAlbum) && !(view === "Artists" && selectedArtist)}
+            <LibraryFilterBar
+              {genreOptions}
+              {decadeOptions}
+              bind:selectedGenres={libraryState.genres}
+              bind:selectedDecades={libraryState.decades}
+              query={libraryState.query}
+            />
+          {/if}
+
           {#if view === "Library"}
             <LibraryView
               tracks={libraryState.tracks}
@@ -776,6 +1033,9 @@
               {pickedIds}
               {anchorId}
               bind:filter={libraryState.filter}
+              sort={trackSort}
+              onSortChange={setTrackSort}
+              playStats={historyState.tracks}
               {coverUrl}
               onOpenAlbum={openAlbum}
               onGoToAlbums={() => navigate("Albums")}
@@ -875,9 +1135,9 @@
             />
           {/if}
 
-          {#if view === "Tracks"}
+          {#if view === "Tracks" || recentView}
             <TracksView
-              {displayed}
+              displayed={activeTrackList}
               selectedId={playerState.selected?.id ?? null}
               playing={playerState.playing}
               {openMenuTrackId}
@@ -885,12 +1145,19 @@
               {pickedIds}
               {anchorId}
               bind:filter={libraryState.filter}
+              heading={activeHeading}
+              sort={activeTrackSort}
+              onSortChange={setTrackSort}
+              playStats={historyState.tracks}
+              showPlays={recentView}
+              showLastPlayed={recentView}
+              emptyMessage={recentView ? recentEmptyMessage : ""}
               {coverUrl}
               onPlayAll={playAll}
               onShuffleAll={shuffleAll}
               onRowClick={(t) => {
                 clearPicks();
-                selectTrack(t, displayed);
+                selectTrack(t, activeTrackList);
               }}
               onTogglePick={togglePick}
               onPickRange={pickRange}
@@ -947,6 +1214,7 @@
             />
           {/if}
         </div>
+        {/key}
       </div>
     </main>
 
@@ -1037,6 +1305,7 @@
     onApplyMusicDir={applyMusicDir}
     onRescan={scanLibrary}
     onFetchLibraryLyrics={fetchLibraryLyrics}
+    onTracksUpdated={handleTracksUpdated}
     onClose={() => (settingsOpen = false)}
   />
 
@@ -1049,10 +1318,12 @@
   {/if}
 
   <MetadataEditor
-    open={editingTrack !== null}
-    track={editingTrack}
-    onSaved={handleMetadataSaved}
-    onClose={() => (editingTrack = null)}
+    open={editingTracks !== null}
+    tracks={editingTracks ?? []}
+    genreSuggestions={genreOptions.map((genre) => genre.name)}
+    {coverUrl}
+    onSaved={handleTracksUpdated}
+    onClose={() => (editingTracks = null)}
   />
 
   <Toasts />

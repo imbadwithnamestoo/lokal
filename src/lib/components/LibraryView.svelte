@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Track } from "../types";
+  import type { PlayStats, Track } from "../types";
+  import type { TrackSort } from "../trackSort";
   import TrackTable from "./TrackTable.svelte";
   import ChevronLeft from "lucide-svelte/icons/chevron-left";
   import ChevronRight from "lucide-svelte/icons/chevron-right";
@@ -15,6 +16,9 @@
     pickedIds = [],
     anchorId = null,
     filter = $bindable("All"),
+    sort = null,
+    onSortChange,
+    playStats,
     coverUrl,
     onOpenAlbum,
     onGoToAlbums,
@@ -43,6 +47,9 @@
     pickedIds?: string[];
     anchorId?: string | null;
     filter?: "All" | "Hi-Res";
+    sort?: TrackSort | null;
+    onSortChange?: (sort: TrackSort) => void;
+    playStats?: Record<string, PlayStats>;
     coverUrl: (t: Track | null) => string | null;
     onOpenAlbum: (key: string) => void;
     onGoToAlbums: () => void;
@@ -134,7 +141,13 @@
           >
             <div class="aspect-square rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
               {#if coverUrl(a.cover)}
-                <img src={coverUrl(a.cover)} alt={a.album} class="w-full h-full object-cover" />
+                <img
+                  src={coverUrl(a.cover)}
+                  alt={a.album}
+                  loading="lazy"
+                  decoding="async"
+                  class="w-full h-full object-cover"
+                />
               {:else}
                 <span class="text-2xl opacity-30">♪</span>
               {/if}
@@ -172,6 +185,10 @@
       {playlists}
       {pickedIds}
       {anchorId}
+      {sort}
+      {onSortChange}
+      {playStats}
+      showYear
       {coverUrl}
       onRowClick={onRowClick}
       {onTogglePick}

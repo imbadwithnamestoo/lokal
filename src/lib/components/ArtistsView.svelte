@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Track } from "../types";
+  import { isCompilationAlbum } from "../albums";
   import TrackTable from "./TrackTable.svelte";
   import Heart from "lucide-svelte/icons/heart";
   import Play from "lucide-svelte/icons/play";
@@ -70,6 +71,10 @@
     onGoToArtist: (t: Track) => void;
     onEditMetadata: (t: Track) => void;
   } = $props();
+
+  let showTrackArtists = $derived(
+    isCompilationAlbum(artistTracks, selectedArtist)
+  );
 </script>
 
 {#if selectedArtist}
@@ -102,12 +107,18 @@
     <section class="mb-8">
       <h2 class="text-sm font-semibold mb-3">Albums</h2>
       <div class="grid grid-cols-5 gap-5">
-        {#each artistAlbums as a}
-          <div class="text-left group relative">
+        {#each artistAlbums as a (a.key)}
+          <div class="cv-card text-left group relative">
             <button onclick={() => onOpenAlbum(a.key)} class="w-full text-left">
               <div class="relative aspect-square rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
                 {#if coverUrl(a.cover)}
-                  <img src={coverUrl(a.cover)} alt={a.album} class="w-full h-full object-cover" />
+                  <img
+                    src={coverUrl(a.cover)}
+                    alt={a.album}
+                    loading="lazy"
+                    decoding="async"
+                    class="w-full h-full object-cover"
+                  />
                 {:else}
                   <span class="text-2xl opacity-30">♪</span>
                 {/if}
@@ -166,7 +177,7 @@
         {playlists}
         {pickedIds}
         {anchorId}
-        showArtist={false}
+        showArtist={showTrackArtists}
         {coverUrl}
         onRowClick={onRowClick}
         {onTogglePick}
@@ -188,12 +199,18 @@
 {:else}
   <h2 class="text-sm font-semibold mb-4">Artists ({artists.length})</h2>
   <div class="grid grid-cols-5 gap-5">
-    {#each artists as a}
-      <div class="text-left group relative">
+    {#each artists as a (a.artist)}
+      <div class="cv-card text-left group relative">
         <button onclick={() => onSelectArtist(a.artist)} class="w-full text-left">
           <div class="relative aspect-square rounded-full bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
             {#if coverUrl(a.cover)}
-              <img src={coverUrl(a.cover)} alt={a.artist} class="w-full h-full object-cover" />
+              <img
+                src={coverUrl(a.cover)}
+                alt={a.artist}
+                loading="lazy"
+                decoding="async"
+                class="w-full h-full object-cover"
+              />
             {:else}
               <span class="text-2xl opacity-30">♪</span>
             {/if}

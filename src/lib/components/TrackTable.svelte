@@ -1,10 +1,15 @@
 <script lang="ts">
-  import type { Track } from "../types";
+  import type { PlayStats, Track } from "../types";
   import { formatDuration, formatBadge } from "../mock";
+  import { formatLastPlayed } from "../history.svelte";
+  import { defaultSortDir, type TrackSort, type TrackSortKey } from "../trackSort";
   import TrackMenu from "./TrackMenu.svelte";
   import X from "lucide-svelte/icons/x";
   import Check from "lucide-svelte/icons/check";
   import GripVertical from "lucide-svelte/icons/grip-vertical";
+  import ArrowUp from "lucide-svelte/icons/arrow-up";
+  import ArrowDown from "lucide-svelte/icons/arrow-down";
+  import ArrowUpDown from "lucide-svelte/icons/arrow-up-down";
 
   let {
     tracks,
@@ -16,6 +21,12 @@
     anchorId = null,
     showAlbum = true,
     showArtist = true,
+    showYear = false,
+    showPlays = false,
+    showLastPlayed = false,
+    sort = null,
+    onSortChange,
+    playStats,
     coverUrl,
     onRowClick,
     onTogglePick,
@@ -43,6 +54,12 @@
     anchorId?: string | null;
     showAlbum?: boolean;
     showArtist?: boolean;
+    showYear?: boolean;
+    showPlays?: boolean;
+    showLastPlayed?: boolean;
+    sort?: TrackSort | null;
+    onSortChange?: (sort: TrackSort) => void;
+    playStats?: Record<string, PlayStats>;
     coverUrl: (t: Track | null) => string | null;
     onRowClick: (track: Track) => void;
     onTogglePick: (trackId: string) => void;
@@ -65,6 +82,69 @@
   let dragIndex = $state<number | null>(null);
   let dropIndex = $state<number | null>(null);
   let dropAfter = $state(false);
+
+  const PAGE_SIZE = 120;
+  let renderLimit = $state(PAGE_SIZE);
+  let sentinel: HTMLDivElement | undefined = $state();
+  let lastTracks: Track[] | null = null;
+
+  let visibleCount = $derived(Math.min(renderLimit, tracks.length));
+  let visibleTracks = $derived(tracks.slice(0, visibleCount));
+
+  $effect(() => {
+    if (lastTracks !== tracks) {
+      lastTracks = tracks;
+      renderLimit = PAGE_SIZE;
+    }
+  });
+
+  $effect(() => {
+    const el = sentinel;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          renderLimit = Math.min(tracks.length, renderLimit + PAGE_SIZE);
+        }
+      },
+      { rootMargin: "800px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
+  const multiDiscAlbums = $derived.by(() => {
+    const discsByAlbum = new Map<string, Set<number>>();
+    for (const track of tracks) {
+      const album = (track.album ?? "").trim().toLowerCase();
+      if (!album) continue;
+      let discs = discsByAlbum.get(album);
+      if (!discs) {
+        discs = new Set<number>();
+        discsByAlbum.set(album, discs);
+      }
+      const disc =
+        track.disc_number && track.disc_number > 0 ? track.disc_number : 1;
+      discs.add(disc);
+    }
+    const multi = new Set<string>();
+    for (const [album, discs] of discsByAlbum) {
+      if (discs.size > 1) multi.add(album);
+    }
+    return multi;
+  });
+
+  function trackNumberLabel(track: Track, index: number): string {
+    if (!track.track_number) return String(index + 1).padStart(2, "0");
+    const trackNumber = String(track.track_number).padStart(2, "0");
+    const album = (track.album ?? "").trim().toLowerCase();
+    if (multiDiscAlbums.has(album)) {
+      const disc =
+        track.disc_number && track.disc_number > 0 ? track.disc_number : 1;
+      return `${disc}-${trackNumber}`;
+    }
+    return trackNumber;
+  }
 
   function handleDragStart(e: DragEvent, index: number) {
     if (!onReorder) return;
@@ -103,6 +183,19 @@
     if (to !== from) onReorder(from, to);
   }
 
+  function handleSort(key: TrackSortKey) {
+    if (!onSortChange) return;
+    if (key === "default") {
+      onSortChange({ key: "default", dir: "asc" });
+      return;
+    }
+    if (sort?.key === key) {
+      onSortChange({ key, dir: sort.dir === "asc" ? "desc" : "asc" });
+    } else {
+      onSortChange({ key, dir: defaultSortDir(key) });
+    }
+  }
+
   function handleRowClick(e: MouseEvent, track: Track, index: number) {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -133,24 +226,62 @@
   }
 </script>
 
+{#snippet sortableHeader(label: string, key: TrackSortKey, extraClass = "")}
+  <th class="py-2 pr-3 font-medium {extraClass}">
+    {#if onSortChange}
+      <button
+        type="button"
+        onclick={() => handleSort(key)}
+        class="inline-flex items-center gap-1 hover:text-[var(--text)] transition-colors {sort?.key ===
+        key
+          ? 'text-[var(--text)]'
+          : ''}"
+        title={key === "default" ? "Default order" : `Sort by ${label}`}
+      >
+        {label}
+        {#if sort?.key === key}
+          {#if sort.dir === "asc"}
+            <ArrowUp size={11} />
+          {:else}
+            <ArrowDown size={11} />
+          {/if}
+        {:else}
+          <ArrowUpDown size={11} class="opacity-40" />
+        {/if}
+      </button>
+    {:else}
+      {label}
+    {/if}
+  </th>
+{/snippet}
+
 <table class="w-full text-left border-collapse">
   <thead>
     <tr class="text-[11px] text-[var(--muted)] border-b border-[var(--border)]">
-      <th class="py-2 pr-3 w-10 font-medium">#</th>
-      <th class="py-2 pr-3 font-medium">Title</th>
+      {@render sortableHeader("#", "default", "w-10")}
+      {@render sortableHeader("Title", "title")}
       {#if showArtist}
-        <th class="py-2 pr-3 font-medium">Artist</th>
+        {@render sortableHeader("Artist", "artist")}
       {/if}
       {#if showAlbum}
-        <th class="py-2 pr-3 font-medium">Album</th>
+        {@render sortableHeader("Album", "album")}
+      {/if}
+      {#if showYear}
+        {@render sortableHeader("Year", "year")}
       {/if}
       <th class="py-2 pr-3 font-medium">Format</th>
-      <th class="py-2 text-right font-medium">Duration</th>
+      {#if showPlays}
+        {@render sortableHeader("Plays", "plays")}
+      {/if}
+      {#if showLastPlayed}
+        {@render sortableHeader("Last played", "last_played")}
+      {/if}
+      {@render sortableHeader("Duration", "duration", "text-right")}
       <th class="py-2 w-16"></th>
     </tr>
   </thead>
   <tbody>
-    {#each tracks as track, i}
+    {#each visibleTracks as track, i}
       {@const isCurrent = selectedId === track.id}
       {@const isPicked = pickedIds.includes(track.id)}
       <tr
@@ -202,7 +333,7 @@
                 {/if}
               </span>
             {:else}
-              {track.track_number ? String(track.track_number).padStart(2, "0") : String(i + 1).padStart(2, "0")}
+              {trackNumberLabel(track, i)}
             {/if}
           </div>
         </td>
@@ -211,7 +342,13 @@
             {#if showAlbum}
               <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] flex items-center justify-center overflow-hidden shrink-0">
                 {#if coverUrl(track)}
-                  <img src={coverUrl(track)} alt="" class="w-full h-full object-cover" />
+                  <img
+                    src={coverUrl(track)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    class="w-full h-full object-cover"
+                  />
                 {:else}
                   <span class="text-sm opacity-30">♪</span>
                 {/if}
@@ -228,11 +365,24 @@
         {#if showAlbum}
           <td class="py-2.5 pr-3 text-sm text-[var(--muted)] truncate max-w-[160px]">{track.album}</td>
         {/if}
+        {#if showYear}
+          <td class="py-2.5 pr-3 text-xs text-[var(--muted)] tabular-nums">{track.year ?? "—"}</td>
+        {/if}
         <td class="py-2.5 pr-3">
           <span class="px-2 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] text-[10px] font-medium">
             {formatBadge(track)}
           </span>
         </td>
+        {#if showPlays}
+          <td class="py-2.5 pr-3 text-xs text-[var(--muted)] tabular-nums">
+            {playStats?.[track.id]?.play_count ?? 0}
+          </td>
+        {/if}
+        {#if showLastPlayed}
+          <td class="py-2.5 pr-3 text-xs text-[var(--muted)] whitespace-nowrap">
+            {formatLastPlayed(playStats?.[track.id]?.last_played_secs)}
+          </td>
+        {/if}
         <td class="py-2.5 text-right text-xs text-[var(--muted)]">{formatDuration(track.duration_secs)}</td>
         <td class="py-2.5 pl-1 text-right">
           <div class="flex items-center justify-end gap-1">
@@ -270,6 +420,10 @@
     {/each}
   </tbody>
 </table>
+
+{#if visibleCount < tracks.length}
+  <div bind:this={sentinel} class="h-px w-full" aria-hidden="true"></div>
+{/if}
 
 <style>
   .eq {

@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import Folder from "lucide-svelte/icons/folder";
   import FolderOpen from "lucide-svelte/icons/folder-open";
+  import FileImage from "lucide-svelte/icons/file-image";
   import ChevronUp from "lucide-svelte/icons/chevron-up";
   import Home from "lucide-svelte/icons/house";
   import Music from "lucide-svelte/icons/music";
@@ -9,22 +10,26 @@
   import Check from "lucide-svelte/icons/check";
 
   type FolderEntry = { name: string; path: string };
+  type FileEntry = { name: string; path: string; size: number };
   type FolderListing = {
     path: string;
     parent: string | null;
     home: string;
     music: string;
     dirs: FolderEntry[];
+    files: FileEntry[];
   };
 
   let {
     open,
     initial = "",
+    mode = "folder",
     onSelect,
     onCancel,
   }: {
     open: boolean;
     initial?: string;
+    mode?: "folder" | "image";
     onSelect: (path: string) => void;
     onCancel: () => void;
   } = $props();
@@ -32,12 +37,20 @@
   let listing = $state<FolderListing | null>(null);
   let loading = $state(false);
   let error = $state("");
+  let selectedFile = $state<string | null>(null);
+
+  let isImageMode = $derived(mode === "image");
+  let dialogTitle = $derived(isImageMode ? "Choose cover image" : "Choose music folder");
 
   async function load(path: string | null) {
     loading = true;
     error = "";
+    selectedFile = null;
     try {
-      listing = await invoke<FolderListing>("list_subdirs", { path });
+      listing = await invoke<FolderListing>("list_subdirs", {
+        path,
+        files: isImageMode,
+      });
     } catch (e) {
       error = String(e);
     } finally {
@@ -48,17 +61,34 @@
   let lastRequested = "";
   $effect(() => {
     if (open) {
-      const key = initial ?? "";
+      const key = `${mode}:${initial ?? ""}`;
       if (key !== lastRequested || !listing) {
         lastRequested = key;
-        void load(key || null);
+        void load(initial || null);
       }
     } else {
       lastRequested = "";
       listing = null;
       error = "";
+      selectedFile = null;
     }
   });
+
+  function formatSize(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function confirmSelection() {
+    if (isImageMode) {
+      if (selectedFile) onSelect(selectedFile);
+      return;
+    }
+    if (listing) onSelect(listing.path);
+  }
+
+  let canConfirm = $derived(isImageMode ? Boolean(selectedFile) : Boolean(listing));
 </script>
 
 {#if open}
@@ -79,7 +109,7 @@
       }}
     >
       <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] shrink-0">
-        <div class="text-sm font-semibold">Choose music folder</div>
+        <div class="text-sm font-semibold">{dialogTitle}</div>
         <button
           onclick={onCancel}
           class="w-7 h-7 rounded-md flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-hover)] transition"
@@ -126,14 +156,18 @@
 
       <div class="flex-1 min-h-0 overflow-y-auto px-4 pb-2">
         {#if loading && !listing}
-          <div class="text-xs text-[var(--muted)] py-8 text-center">Loading folders…</div>
+          <div class="text-xs text-[var(--muted)] py-8 text-center">
+            {isImageMode ? "Loading images…" : "Loading folders…"}
+          </div>
         {:else if error}
           <div class="text-xs text-red-400 py-8 text-center break-words">{error}</div>
-        {:else if listing && listing.dirs.length === 0}
-          <div class="text-xs text-[var(--muted)] py-8 text-center">No subfolders here.</div>
+        {:else if listing && listing.dirs.length === 0 && listing.files.length === 0}
+          <div class="text-xs text-[var(--muted)] py-8 text-center">
+            {isImageMode ? "No subfolders or images here." : "No subfolders here."}
+          </div>
         {:else if listing}
           <div class="space-y-0.5">
-            {#each listing.dirs as dir}
+            {#each listing.dirs as dir (dir.path)}
               <button
                 onclick={() => load(dir.path)}
                 class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs text-[var(--text)] hover:bg-[var(--panel-hover)] transition"
@@ -142,14 +176,39 @@
                 <span class="truncate">{dir.name}</span>
               </button>
             {/each}
+            {#if isImageMode}
+              {#each listing.files as file (file.path)}
+                <button
+                  onclick={() => (selectedFile = file.path)}
+                  ondblclick={() => onSelect(file.path)}
+                  class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs transition {selectedFile ===
+                  file.path
+                    ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                    : 'text-[var(--text)] hover:bg-[var(--panel-hover)]'}"
+                >
+                  <FileImage size={14} class="text-[var(--muted)] shrink-0" />
+                  <span class="truncate flex-1">{file.name}</span>
+                  <span class="text-[10px] text-[var(--muted)] tabular-nums shrink-0">
+                    {formatSize(file.size)}
+                  </span>
+                </button>
+              {/each}
+            {/if}
           </div>
         {/if}
       </div>
 
       <div class="px-4 py-3 border-t border-[var(--border)] flex items-center gap-2 shrink-0">
         <div class="flex-1 min-w-0 flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
-          <FolderOpen size={13} class="shrink-0" />
-          <span class="truncate font-mono" title={listing?.path ?? ""}>{listing?.path ?? "—"}</span>
+          {#if isImageMode}
+            <FileImage size={13} class="shrink-0" />
+            <span class="truncate font-mono" title={selectedFile ?? listing?.path ?? ""}>
+              {selectedFile ?? listing?.path ?? "—"}
+            </span>
+          {:else}
+            <FolderOpen size={13} class="shrink-0" />
+            <span class="truncate font-mono" title={listing?.path ?? ""}>{listing?.path ?? "—"}</span>
+          {/if}
         </div>
         <button
           onclick={onCancel}
@@ -158,12 +217,12 @@
           Cancel
         </button>
         <button
-          onclick={() => listing && onSelect(listing.path)}
-          disabled={!listing}
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium hover:brightness-110 transition disabled:opacity-40"
+          onclick={confirmSelection}
+          disabled={!canConfirm}
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium hover:brightness-110 transition disabled:opacity-40 disabled:cursor-default"
         >
           <Check size={13} />
-          Select folder
+          {isImageMode ? "Use this image" : "Select folder"}
         </button>
       </div>
     </div>

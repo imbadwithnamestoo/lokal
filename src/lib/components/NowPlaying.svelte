@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Track } from "../types";
+  import { albumArtistOf } from "../library.svelte";
   import { formatBadge, formatDuration } from "../mock";
   import { parseLyrics, findActiveIndex, type LyricLine } from "../lyrics";
   import { invoke } from "@tauri-apps/api/core";
@@ -208,8 +209,9 @@
       <button
         onclick={() => onGoToArtist?.(track)}
         class="block mx-auto text-sm text-[var(--muted)] truncate max-w-full mt-0.5 hover:text-[var(--text)] transition"
+        title={albumArtistOf(track)}
       >
-        {track.artist}
+        {albumArtistOf(track)}
       </button>
       <div class="inline-block mt-2 px-2.5 py-1 rounded-full bg-[var(--bg)] border border-[var(--border)] text-[11px] text-[var(--muted)]">
         {formatBadge(track)}

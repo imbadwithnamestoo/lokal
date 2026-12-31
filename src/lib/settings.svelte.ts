@@ -15,6 +15,9 @@ export interface Preferences {
   eq_enabled: boolean;
   eq_gains: number[];
   auto_fetch_lyrics: boolean;
+  refresh_on_startup: boolean;
+  watch_library: boolean;
+  minimize_to_tray: boolean;
 }
 
 export const EQ_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -56,6 +59,9 @@ export const settingsState = $state({
   eqEnabled: false,
   eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] as number[],
   autoFetchLyrics: false,
+  refreshOnStartup: false,
+  watchLibrary: false,
+  minimizeToTray: true,
   loaded: false,
 });
 
@@ -139,6 +145,9 @@ export async function loadPreferences() {
     settingsState.eqEnabled = Boolean(prefs.eq_enabled);
     settingsState.eqGains = normalizeEqGains(prefs.eq_gains);
     settingsState.autoFetchLyrics = Boolean(prefs.auto_fetch_lyrics);
+    settingsState.refreshOnStartup = Boolean(prefs.refresh_on_startup);
+    settingsState.watchLibrary = Boolean(prefs.watch_library);
+    settingsState.minimizeToTray = prefs.minimize_to_tray !== false;
   } catch (e) {
     console.error("Failed to load preferences:", e);
     notifyError("Failed to load preferences", e);
@@ -163,6 +172,9 @@ export async function persistPreferences() {
         eq_enabled: settingsState.eqEnabled,
         eq_gains: settingsState.eqGains.slice(),
         auto_fetch_lyrics: settingsState.autoFetchLyrics,
+        refresh_on_startup: settingsState.refreshOnStartup,
+        watch_library: settingsState.watchLibrary,
+        minimize_to_tray: settingsState.minimizeToTray,
       },
     });
   } catch (e) {
@@ -175,6 +187,12 @@ export async function setTheme(theme: ThemeMode) {
   settingsState.theme = theme;
   applyAppearance();
   await persistPreferences();
+}
+
+export function previewAccent(accent: string) {
+  if (!HEX_RE.test(accent)) return;
+  settingsState.accent = accent.toLowerCase();
+  applyAppearance();
 }
 
 export async function setAccent(accent: string) {
@@ -243,5 +261,20 @@ export async function resetEq() {
 
 export async function setAutoFetchLyrics(enabled: boolean) {
   settingsState.autoFetchLyrics = enabled;
+  await persistPreferences();
+}
+
+export async function setRefreshOnStartup(enabled: boolean) {
+  settingsState.refreshOnStartup = enabled;
+  await persistPreferences();
+}
+
+export async function setWatchLibrary(enabled: boolean) {
+  settingsState.watchLibrary = enabled;
+  await persistPreferences();
+}
+
+export async function setMinimizeToTray(enabled: boolean) {
+  settingsState.minimizeToTray = enabled;
   await persistPreferences();
 }

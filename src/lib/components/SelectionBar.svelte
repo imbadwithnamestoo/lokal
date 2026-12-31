@@ -6,6 +6,7 @@
   import ChevronRight from "lucide-svelte/icons/chevron-right";
   import Trash2 from "lucide-svelte/icons/trash-2";
   import FileText from "lucide-svelte/icons/file-text";
+  import Pencil from "lucide-svelte/icons/pencil";
 
   let {
     count,
@@ -16,6 +17,7 @@
     onAddToQueue,
     onAddToPlaylist,
     onCreatePlaylistWith,
+    onEditMetadata,
     onRemoveFromPlaylist,
     onFetchLyrics,
     onClear,
@@ -28,6 +30,7 @@
     onAddToQueue: () => void;
     onAddToPlaylist: (playlistId: string) => void;
     onCreatePlaylistWith: () => void;
+    onEditMetadata?: () => void;
     onRemoveFromPlaylist?: () => void;
     onFetchLyrics?: () => void;
     onClear: () => void;
@@ -108,6 +111,15 @@
         </div>
       {/if}
     </div>
+    {#if onEditMetadata}
+      <button
+        onclick={onEditMetadata}
+        class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--border)] text-[var(--text)] hover:border-[var(--accent)] transition whitespace-nowrap"
+      >
+        <Pencil size={13} />
+        Edit metadata
+      </button>
+    {/if}
     {#if onFetchLyrics}
       <button
         onclick={onFetchLyrics}

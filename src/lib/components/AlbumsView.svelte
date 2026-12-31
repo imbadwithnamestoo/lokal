@@ -78,7 +78,12 @@
     <div class="flex items-end gap-6 mb-6">
       <div class="w-40 h-40 rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] flex items-center justify-center overflow-hidden shrink-0">
         {#if coverUrl(entry.cover)}
-          <img src={coverUrl(entry.cover)} alt={entry.album} class="w-full h-full object-cover" />
+          <img
+            src={coverUrl(entry.cover)}
+            alt={entry.album}
+            decoding="async"
+            class="w-full h-full object-cover"
+          />
         {:else}
           <span class="text-4xl opacity-30">♪</span>
         {/if}
@@ -135,7 +140,7 @@
     {pickedIds}
     {anchorId}
     showAlbum={false}
-    showArtist={false}
+    showArtist={entry?.isVariousArtists ?? false}
     {coverUrl}
     onRowClick={(t) => onRowClick(t)}
     {onTogglePick}
@@ -155,12 +160,18 @@
 {:else}
   <h2 class="text-sm font-semibold mb-4">Albums ({albums.length})</h2>
   <div class="grid grid-cols-5 gap-5">
-    {#each albums as a}
-      <div class="text-left group relative">
+    {#each albums as a (a.key)}
+      <div class="cv-card text-left group relative">
         <button onclick={() => onSelectAlbum(a.key)} class="w-full text-left">
           <div class="relative aspect-square rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-950 border border-[var(--border)] mb-2 flex items-center justify-center overflow-hidden group-hover:border-[var(--accent)] transition">
             {#if coverUrl(a.cover)}
-              <img src={coverUrl(a.cover)} alt={a.album} class="w-full h-full object-cover" />
+              <img
+                src={coverUrl(a.cover)}
+                alt={a.album}
+                loading="lazy"
+                decoding="async"
+                class="w-full h-full object-cover"
+              />
             {:else}
               <span class="text-2xl opacity-30">♪</span>
             {/if}

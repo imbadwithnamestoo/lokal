@@ -11,7 +11,9 @@
   } from "../player.svelte";
   import { notifyError } from "../toast.svelte";
   import { settingsState } from "../settings.svelte";
+  import { getCoverPalette, type CoverPalette } from "../coverPalette";
   import { onMount } from "svelte";
+  import { fade, fly } from "svelte/transition";
   import X from "lucide-svelte/icons/x";
   import SkipBack from "lucide-svelte/icons/skip-back";
   import SkipForward from "lucide-svelte/icons/skip-forward";
@@ -40,11 +42,52 @@
   let fetchError = $state(false);
   let followPausedUntil = 0;
 
-  let auraColors = $derived<[string, string, string]>([
-    settingsState.accent,
-    `color-mix(in srgb, ${settingsState.accent} 65%, var(--bg))`,
-    `color-mix(in srgb, ${settingsState.accent} 35%, var(--bg))`,
-  ]);
+  let coverPalette = $state<CoverPalette | null>(null);
+  const fallbackAuraColors: [string, string, string] = [
+    "#52525b",
+    "#3f3f46",
+    "#27272a",
+  ];
+  let auraColors = $derived<[string, string, string]>(
+    coverPalette ?? fallbackAuraColors
+  );
+
+  let showLoading = $state(false);
+
+  // When crossfade is enabled, match the visual crossfade to the audio blend.
+  let crossfadeMs = $derived(
+    settingsState.crossfade
+      ? Math.round(settingsState.crossfadeSecs * 1000)
+      : 0
+  );
+  let coverFadeMs = $derived(crossfadeMs || 500);
+  // Text swaps stay short and sequential regardless of the audio crossfade so
+  // two tracks' text is never readable at the same time.
+  const TEXT_OUT_MS = 160;
+  const TEXT_IN_DELAY_MS = 180;
+  const TEXT_IN_MS = 320;
+  const LYRICS_OUT_MS = 180;
+  const LYRICS_IN_DELAY_MS = 200;
+  const LYRICS_IN_MS = 320;
+
+  $effect(() => {
+    const coverPath = track?.cover_path ?? null;
+    let cancelled = false;
+    if (!coverPath) {
+      coverPalette = null;
+      return;
+    }
+    // Keep the previous palette visible until the next one resolves so the
+    // background glides between album colors instead of flashing.
+    getCoverPalette(coverPath)
+      .then((palette) => {
+        if (!cancelled) coverPalette = palette;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
 
   onMount(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -88,9 +131,13 @@
     lines = [];
     lyricsSynced = false;
     loaded = false;
+    showLoading = false;
     progress = 0;
     fetching = false;
     fetchError = false;
+    const loadingTimer = setTimeout(() => {
+      if (!cancelled) showLoading = true;
+    }, 180);
     invoke<string | null>("load_lyrics", { path: t.path })
       .then((raw) => {
         if (cancelled) return;
@@ -108,6 +155,7 @@
       });
     return () => {
       cancelled = true;
+      clearTimeout(loadingTimer);
     };
   });
 
@@ -212,8 +260,8 @@
 </script>
 
 <div
-  class="bg-[var(--bg)] overflow-hidden"
-  style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100vw; height: 100vh; z-index: 9999;"
+  class="theater-root bg-[var(--bg)] overflow-hidden"
+  style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100vw; height: 100vh; z-index: 9999; --theater-fade: {coverFadeMs}ms;"
   role="dialog"
   aria-modal="true"
   aria-label="Lyrics theater"
@@ -224,6 +272,7 @@
     <div class="aura-blob aura-c" style="background: {auraColors[2]};"></div>
   </div>
   <div class="absolute inset-0 bg-[var(--bg)]/55 pointer-events-none"></div>
+  <div class="theater-vignette absolute inset-0 pointer-events-none" aria-hidden="true"></div>
 
   <div class="absolute top-0 left-0 right-0 h-16 px-8 flex items-center justify-between z-10">
     <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">Theater</div>
@@ -247,21 +296,46 @@
       <div class="w-1/2 h-full min-h-0 overflow-y-auto px-8">
         <div class="min-h-full flex flex-col items-center justify-center py-6">
           <div class="cover-wrap {paused ? 'cover-paused' : 'cover-playing'}">
-            <div class="cover-shell w-80 h-80 max-w-full max-h-[45vh] rounded-2xl overflow-hidden border border-[var(--border)] bg-gradient-to-br from-zinc-800 to-zinc-950 flex items-center justify-center">
-              {#if coverUrl(track)}
-                <img src={coverUrl(track)} alt={track.album} class="w-full h-full object-cover" />
-              {:else}
-                <span class="text-6xl opacity-30">♪</span>
-              {/if}
+            <div class="cover-shell relative w-80 h-80 max-w-full max-h-[45vh] rounded-2xl overflow-hidden border border-[var(--border)] bg-gradient-to-br from-zinc-800 to-zinc-950 flex items-center justify-center">
+              {#key track.path}
+                {#if coverUrl(track)}
+                  <img
+                    src={coverUrl(track)}
+                    alt={track.album}
+                    class="cover-art"
+                    in:fade={{ duration: coverFadeMs }}
+                    out:fade={{ duration: coverFadeMs }}
+                  />
+                {:else}
+                  <span
+                    class="absolute inset-0 flex items-center justify-center text-6xl opacity-30"
+                    in:fade={{ duration: coverFadeMs }}
+                    out:fade={{ duration: coverFadeMs }}
+                  >♪</span>
+                {/if}
+              {/key}
             </div>
           </div>
 
-        <div class="mt-6 text-center max-w-md w-full min-w-0 shrink-0">
-          <div class="text-xl font-semibold truncate">{track.title}</div>
-          <div class="text-sm text-[var(--muted)] truncate mt-0.5">{track.artist}</div>
+        <div class="relative mt-6 max-w-md w-full min-w-0 shrink-0 h-[3.25rem]">
+          {#key track.path}
+            <div
+              class="absolute inset-0 text-center"
+              in:fly={{ y: 8, duration: TEXT_IN_MS, delay: TEXT_IN_DELAY_MS }}
+              out:fade={{ duration: TEXT_OUT_MS }}
+            >
+              <div class="text-xl font-semibold truncate">{track.title}</div>
+              <div class="text-sm text-[var(--muted)] truncate mt-0.5">{track.artist}</div>
+            </div>
+          {/key}
         </div>
 
-        <Visualizer playing={playerState.playing} bands={56} class="w-72 max-w-full h-14 mt-4 shrink-0" />
+        <Visualizer
+          playing={playerState.playing}
+          bands={56}
+          class="w-72 max-w-full h-14 mt-4 shrink-0"
+          color="#ffffff"
+        />
 
         <div class="w-full max-w-md mt-5 flex items-center gap-3 text-[11px] text-[var(--muted)] shrink-0">
           <span class="w-9 text-right tabular-nums">{formatDuration(Math.floor(progress))}</span>
@@ -295,7 +369,7 @@
           </button>
           <button
             onclick={() => togglePlay()}
-            class="w-14 h-14 rounded-full bg-[var(--accent)] text-white flex items-center justify-center hover:brightness-110 transition shadow-lg shadow-[var(--accent)]/30"
+            class="w-14 h-14 rounded-full bg-white text-black flex items-center justify-center hover:bg-white/90 transition shadow-lg shadow-black/40"
             title={playerState.playing ? "Pause (Space)" : "Play (Space)"}
           >
             {#if playerState.playing}
@@ -315,9 +389,19 @@
         </div>
       </div>
 
-      <div class="w-1/2 h-full min-h-0 overflow-hidden">
+      <div class="relative w-1/2 h-full min-h-0 min-w-0 overflow-hidden">
+        {#key track.path}
+        <div
+          class="absolute inset-0 h-full w-full"
+          in:fade={{ duration: LYRICS_IN_MS, delay: LYRICS_IN_DELAY_MS }}
+          out:fade={{ duration: LYRICS_OUT_MS }}
+        >
         {#if !loaded}
-          <div class="h-full flex items-center justify-center text-[var(--muted)] px-8">Loading…</div>
+          {#if showLoading}
+            <div class="h-full flex items-center justify-center text-[var(--muted)] px-8">
+              Loading…
+            </div>
+          {/if}
         {:else if lines.length === 0}
           <div class="h-full flex flex-col items-center justify-center gap-3 text-center text-[var(--muted)] px-8">
             <span>
@@ -341,7 +425,7 @@
         {:else}
           <div
             bind:this={listEl}
-            class="h-full overflow-y-auto overscroll-contain px-8"
+            class="lyrics-mask h-full overflow-y-auto overflow-x-hidden overscroll-contain px-8"
             style="scrollbar-width: none;"
           >
             <div class="flex flex-col items-start gap-4 py-[38vh]">
@@ -350,7 +434,7 @@
                 <button
                   data-idx={i}
                   onclick={() => seekToLine(line)}
-                  class="lyric-line block max-w-full text-left rounded-lg px-2 py-1 {lyricsSynced
+                  class="lyric-line block max-w-full whitespace-normal break-words text-left rounded-lg px-2 py-1 {lyricsSynced
                     ? i === activeIndex
                       ? 'lyric-active text-[var(--accent)]'
                       : 'lyric-idle text-[var(--muted)] hover:text-[var(--text)]'
@@ -370,12 +454,24 @@
             </div>
           </div>
         {/if}
+        </div>
+        {/key}
       </div>
     </div>
   {/if}
 </div>
 
 <style>
+  .theater-root {
+    --bg: #0a0a0d;
+    --panel: rgba(255, 255, 255, 0.08);
+    --panel-hover: rgba(255, 255, 255, 0.14);
+    --border: rgba(255, 255, 255, 0.14);
+    --text: #ffffff;
+    --muted: rgba(255, 255, 255, 0.55);
+    --accent: #ffffff;
+    color: #ffffff;
+  }
   .aura {
     position: absolute;
     inset: 0;
@@ -384,12 +480,28 @@
     filter: blur(80px) saturate(1.2);
     opacity: 0.5;
   }
+  .theater-vignette {
+    background: radial-gradient(
+      ellipse at center,
+      transparent 38%,
+      rgba(10, 10, 13, 0.55) 72%,
+      rgba(10, 10, 13, 0.92) 100%
+    );
+  }
+  .cover-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
   .aura-blob {
     position: absolute;
     width: 55vmax;
     height: 55vmax;
     border-radius: 50%;
     will-change: transform, opacity;
+    transition: background-color var(--theater-fade, 900ms) ease;
   }
   .aura-a {
     top: -20%;
@@ -455,6 +567,22 @@
     box-shadow: 0 0 40px 0 color-mix(in srgb, var(--accent) 18%, transparent);
   }
 
+  .lyrics-mask {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      black 12%,
+      black 88%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      black 12%,
+      black 88%,
+      transparent 100%
+    );
+  }
   .lyric-line {
     transition:
       transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -464,8 +592,12 @@
     transform-origin: left center;
     font-size: 1.25rem;
     line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .lyric-active {
+    max-width: 90%;
     font-size: 1.875rem;
     font-weight: 600;
     transform: scale(1.08);

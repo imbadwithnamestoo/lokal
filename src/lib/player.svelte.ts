@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { notifyError } from "./toast.svelte";
+import { startListening } from "./history.svelte";
 import type { Track } from "./types";
 
 export const playerState = $state({
@@ -76,6 +77,7 @@ export async function playSingle(track: Track) {
   try {
     await invoke("play_track", { path: track.path });
     playerState.playing = true;
+    startListening(track.id);
   } catch (e) {
     console.error("Playback failed:", e);
     notifyError(`Couldn't play "${track.title}"`, e);
@@ -89,6 +91,7 @@ export async function selectTrack(track: Track, sourceList: Track[]) {
   try {
     await invoke("play_track", { path: track.path });
     playerState.playing = true;
+    startListening(track.id);
   } catch (e) {
     console.error("Playback failed:", e);
     notifyError(`Couldn't play "${track.title}"`, e);
@@ -106,6 +109,7 @@ export async function playAlbum(albumTracks: Track[]) {
   try {
     await invoke("play_track", { path: playerState.queue[0].path });
     playerState.playing = true;
+    startListening(playerState.queue[0].id);
   } catch (e) {
     console.error("Playback failed:", e);
     notifyError(`Couldn't play "${playerState.queue[0].title}"`, e);
@@ -124,6 +128,7 @@ export async function shuffleAlbum(albumTracks: Track[]) {
   try {
     await invoke("play_track", { path: playerState.queue[0].path });
     playerState.playing = true;
+    startListening(playerState.queue[0].id);
   } catch (e) {
     console.error("Playback failed:", e);
     notifyError(`Couldn't play "${playerState.queue[0].title}"`, e);
@@ -160,7 +165,10 @@ export function playQueueIndex(index: number) {
   playerState.queueIndex = index;
   playerState.selected = track;
   invoke("play_track", { path: track.path })
-    .then(() => (playerState.playing = true))
+    .then(() => {
+      playerState.playing = true;
+      startListening(track.id);
+    })
     .catch((e) => {
       notifyError(`Couldn't play "${track.title}"`, e);
       playerState.playing = false;
@@ -171,6 +179,7 @@ export function advanceGaplessTo(track: Track) {
   const idx = playerState.queue.findIndex((t) => t.id === track.id);
   if (idx >= 0) playerState.queueIndex = idx;
   playerState.selected = track;
+  startListening(track.id);
 }
 
 export async function advanceAndPlay(track: Track) {
@@ -180,6 +189,7 @@ export async function advanceAndPlay(track: Track) {
   try {
     await invoke("play_track", { path: track.path });
     playerState.playing = true;
+    startListening(track.id);
   } catch (e) {
     console.error("Playback failed:", e);
     notifyError(`Couldn't play "${track.title}"`, e);

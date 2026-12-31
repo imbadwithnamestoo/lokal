@@ -6,14 +6,22 @@
     playing = true,
     bands = 48,
     class: className = "",
+    color = null,
   }: {
     playing?: boolean;
     bands?: number;
     class?: string;
+    color?: string | null;
   } = $props();
 
   let canvas: HTMLCanvasElement | undefined = $state();
   let accent = $state("#7c5cff");
+
+  $effect(() => {
+    if (color && /^#[0-9a-f]{6}$/i.test(color)) {
+      accent = color;
+    }
+  });
 
   const MAX_BANDS = 96;
   const targets = new Float32Array(MAX_BANDS);
@@ -131,8 +139,10 @@
   }
 
   onMount(() => {
-    refreshAccent();
-    const mo = new MutationObserver(refreshAccent);
+    if (!color) refreshAccent();
+    const mo = new MutationObserver(() => {
+      if (!color) refreshAccent();
+    });
     mo.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["style", "data-theme", "class"],

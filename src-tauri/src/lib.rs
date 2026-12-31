@@ -1,13 +1,20 @@
 mod equalizer;
+mod history;
 mod install;
 mod library;
+mod loudness;
+mod metadata;
 mod player;
 mod playlists;
 mod session;
 mod symphonia_source;
+mod tray;
 mod visualizer;
+mod watch;
 
-use library::{Track, load_cache, save_cache, scan_dir};
+use base64::Engine as _;
+use history::{PlayHistory, load_history, save_history};
+use library::{Track, load_cache, save_cache};
 use playlists::{Playlist, load_playlists, save_playlists};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -33,6 +40,15 @@ fn data_dir(app: &tauri::AppHandle) -> PathBuf {
 
 fn config_file(app: &tauri::AppHandle) -> PathBuf {
     config_dir(app).join("config.json")
+}
+
+fn resolved_music_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    read_config(app)
+        .get("music_dir")
+        .and_then(|v| v.as_str())
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .or_else(|| app.path().home_dir().ok().map(|home| home.join("Music")))
 }
 
 fn read_config(app: &tauri::AppHandle) -> serde_json::Value {
@@ -98,6 +114,16 @@ struct Preferences {
     eq_gains: Vec<f32>,
     #[serde(default)]
     auto_fetch_lyrics: bool,
+    #[serde(default)]
+    refresh_on_startup: bool,
+    #[serde(default)]
+    watch_library: bool,
+    #[serde(default = "default_minimize_to_tray")]
+    minimize_to_tray: bool,
+}
+
+fn default_minimize_to_tray() -> bool {
+    true
 }
 
 fn default_normalization() -> String {
@@ -141,6 +167,9 @@ impl Default for Preferences {
             eq_enabled: false,
             eq_gains: default_eq_gains(),
             auto_fetch_lyrics: false,
+            refresh_on_startup: false,
+            watch_library: false,
+            minimize_to_tray: true,
         }
     }
 }
@@ -200,6 +229,18 @@ fn get_preferences(app: tauri::AppHandle) -> Preferences {
             .get("auto_fetch_lyrics")
             .and_then(|v| v.as_bool())
             .unwrap_or(defaults.auto_fetch_lyrics),
+        refresh_on_startup: cfg
+            .get("refresh_on_startup")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(defaults.refresh_on_startup),
+        watch_library: cfg
+            .get("watch_library")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(defaults.watch_library),
+        minimize_to_tray: cfg
+            .get("minimize_to_tray")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(defaults.minimize_to_tray),
     }
 }
 
@@ -221,9 +262,22 @@ fn save_preferences(app: tauri::AppHandle, preferences: Preferences) {
     cfg["eq_enabled"] = serde_json::json!(preferences.eq_enabled);
     cfg["eq_gains"] = serde_json::json!(eq_gains);
     cfg["auto_fetch_lyrics"] = serde_json::json!(preferences.auto_fetch_lyrics);
+    cfg["refresh_on_startup"] = serde_json::json!(preferences.refresh_on_startup);
+    cfg["watch_library"] = serde_json::json!(preferences.watch_library);
+    cfg["minimize_to_tray"] = serde_json::json!(preferences.minimize_to_tray);
+    if let Some(obj) = cfg.as_object_mut() {
+        obj.remove("theater_album_colors");
+    }
     write_config(&app, &cfg);
+    tray::set_minimize_to_tray(&app, preferences.minimize_to_tray);
     player::set_normalization_mode(player::NormalizationMode::from_config(&mode));
     equalizer::set_config(preferences.eq_enabled, &eq_gains);
+    watch::configure(
+        app.clone(),
+        preferences.watch_library,
+        resolved_music_dir(&app),
+        cache_dir(&app),
+    );
 }
 
 #[tauri::command]
@@ -330,16 +384,37 @@ struct FolderEntry {
 }
 
 #[derive(Serialize)]
+struct FileEntry {
+    name: String,
+    path: String,
+    size: u64,
+}
+
+#[derive(Serialize)]
 struct FolderListing {
     path: String,
     parent: Option<String>,
     home: String,
     music: String,
     dirs: Vec<FolderEntry>,
+    files: Vec<FileEntry>,
+}
+
+const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"];
+
+fn is_image_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| IMAGE_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
+        .unwrap_or(false)
 }
 
 #[tauri::command]
-fn list_subdirs(app: tauri::AppHandle, path: Option<String>) -> Result<FolderListing, String> {
+fn list_subdirs(
+    app: tauri::AppHandle,
+    path: Option<String>,
+    files: Option<bool>,
+) -> Result<FolderListing, String> {
     let home_path = app
         .path()
         .home_dir()
@@ -367,26 +442,34 @@ fn list_subdirs(app: tauri::AppHandle, path: Option<String>) -> Result<FolderLis
         .filter(|p| !p.is_empty());
 
     let mut dirs = Vec::new();
+    let mut file_entries = Vec::new();
     if let Ok(rd) = std::fs::read_dir(&current) {
         for entry in rd.filter_map(|e| e.ok()) {
             let p = entry.path();
             let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false) || p.is_dir();
-            if !is_dir {
-                continue;
-            }
             let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
             if name.starts_with('.') {
                 continue;
             }
-            dirs.push(FolderEntry {
-                name: name.to_string(),
-                path: p.to_string_lossy().to_string(),
-            });
+            if is_dir {
+                dirs.push(FolderEntry {
+                    name: name.to_string(),
+                    path: p.to_string_lossy().to_string(),
+                });
+            } else if files.unwrap_or(false) && is_image_file(&p) {
+                let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                file_entries.push(FileEntry {
+                    name: name.to_string(),
+                    path: p.to_string_lossy().to_string(),
+                    size,
+                });
+            }
         }
     }
     dirs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    file_entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
 
     Ok(FolderListing {
         path: current.to_string_lossy().to_string(),
@@ -394,7 +477,15 @@ fn list_subdirs(app: tauri::AppHandle, path: Option<String>) -> Result<FolderLis
         home,
         music,
         dirs,
+        files: file_entries,
     })
+}
+
+#[tauri::command]
+fn read_image_file(path: String) -> Result<String, String> {
+    let (data, mime) = library::read_cover_image(&path)?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+    Ok(format!("data:{};base64,{}", mime.as_str(), encoded))
 }
 
 #[tauri::command]
@@ -422,8 +513,18 @@ fn get_music_dir(app: tauri::AppHandle) -> Option<String> {
 #[tauri::command]
 fn set_music_dir(app: tauri::AppHandle, dir: String) {
     let mut cfg = read_config(&app);
-    cfg["music_dir"] = serde_json::Value::String(dir);
+    let watch_enabled = cfg
+        .get("watch_library")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    cfg["music_dir"] = serde_json::Value::String(dir.clone());
     write_config(&app, &cfg);
+    watch::configure(
+        app.clone(),
+        watch_enabled,
+        Some(PathBuf::from(&dir)),
+        cache_dir(&app),
+    );
 }
 
 #[tauri::command]
@@ -441,13 +542,31 @@ fn load_library(app: tauri::AppHandle) -> Option<Vec<Track>> {
 }
 
 #[tauri::command]
-fn scan_library(app: tauri::AppHandle, root: String) -> Vec<Track> {
+async fn scan_library(app: tauri::AppHandle, root: String) -> Result<Vec<Track>, String> {
     let dir = cache_dir(&app);
     let covers = dir.join("covers");
-    let tracks = scan_dir(PathBuf::from(root).as_path(), &covers);
-    save_cache(&dir, &tracks);
-    player::clear_replaygain_cache();
-    tracks
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let previous = load_cache(&dir).unwrap_or_default();
+        let outcome = library::scan_dir_task(
+            Path::new(&root),
+            &covers,
+            &previous,
+            |progress| {
+                let _ = app_handle.emit("library:progress", progress.clone());
+            },
+        )?;
+        save_cache(&dir, &outcome.tracks);
+        player::clear_replaygain_cache();
+        Ok::<Vec<Track>, String>(outcome.tracks)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn cancel_library_scan() {
+    library::cancel_scan();
 }
 
 #[tauri::command]
@@ -457,14 +576,170 @@ fn update_track_metadata(
     metadata: library::TrackEdit,
 ) -> Result<Track, String> {
     let dir = cache_dir(&app);
-    let updated = library::update_track_tags(&path, &metadata, &dir.join("covers"))?;
+    let mut updated = library::update_track_tags(&path, &metadata, &dir.join("covers"))?;
     let mut tracks = load_cache(&dir).unwrap_or_default();
     if let Some(existing) = tracks.iter_mut().find(|t| t.path == updated.path) {
+        updated.added_secs = existing.added_secs;
         *existing = updated.clone();
+        library::sort_tracks(&mut tracks);
         save_cache(&dir, &tracks);
     }
     player::clear_replaygain_cache();
     Ok(updated)
+}
+
+#[tauri::command]
+async fn update_tracks_metadata(
+    app: tauri::AppHandle,
+    updates: Vec<library::TrackMetadataUpdate>,
+) -> Result<library::TrackMetadataUpdateResult, String> {
+    let dir = cache_dir(&app);
+    let covers = dir.join("covers");
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut updated = Vec::new();
+        let mut failures = Vec::new();
+        let mut cache = load_cache(&dir).unwrap_or_default();
+        let mut cache_changed = false;
+        for update in updates {
+            match library::update_track_tags(&update.path, &update.metadata, &covers) {
+                Ok(mut track) => {
+                    if let Some(existing) = cache.iter_mut().find(|t| t.path == track.path) {
+                        track.added_secs = existing.added_secs;
+                        *existing = track.clone();
+                        cache_changed = true;
+                    }
+                    updated.push(track);
+                }
+                Err(error) => failures.push(library::TrackMetadataFailure {
+                    path: update.path,
+                    error,
+                }),
+            }
+        }
+        if cache_changed {
+            library::sort_tracks(&mut cache);
+            save_cache(&dir, &cache);
+        }
+        if !updated.is_empty() {
+            player::clear_replaygain_cache();
+        }
+        Ok(library::TrackMetadataUpdateResult { updated, failures })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn lookup_track_metadata(
+    title: String,
+    artist: String,
+    album: String,
+    album_artist: Option<String>,
+) -> Result<metadata::MetadataLookupPreview, String> {
+    metadata::lookup_preview(title, artist, album, album_artist).await
+}
+
+#[tauri::command]
+async fn analyze_library_loudness(
+    app: tauri::AppHandle,
+    tracks: Vec<loudness::LoudnessTrackInput>,
+) -> Result<loudness::LoudnessAnalysisResult, String> {
+    let app_handle = app.clone();
+    let result =
+        tauri::async_runtime::spawn_blocking(move || loudness::analyze(&app_handle, tracks))
+            .await
+            .map_err(|e| e.to_string())?;
+    result
+}
+
+#[tauri::command]
+fn cancel_loudness_analysis() {
+    loudness::cancel_analysis();
+}
+
+#[tauri::command]
+fn discard_loudness_analysis() {
+    loudness::discard_analysis();
+}
+
+#[tauri::command]
+async fn apply_loudness_tags(
+    app: tauri::AppHandle,
+) -> Result<loudness::LoudnessApplyResult, String> {
+    let app_handle = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || loudness::apply(&app_handle))
+        .await
+        .map_err(|e| e.to_string())?;
+    let result = result?;
+    player::clear_replaygain_cache();
+    Ok(result)
+}
+
+#[tauri::command]
+async fn analyze_library_metadata(
+    app: tauri::AppHandle,
+    tracks: Vec<metadata::MetadataTrackInput>,
+) -> Result<metadata::MetadataAnalysisResult, String> {
+    metadata::analyze(&app, tracks).await
+}
+
+#[tauri::command]
+fn cancel_metadata_analysis() {
+    metadata::cancel_analysis();
+}
+
+#[tauri::command]
+fn discard_metadata_analysis() {
+    metadata::discard_analysis();
+}
+
+#[derive(Serialize)]
+struct MetadataApplyResponse {
+    total: u32,
+    updated: u32,
+    unchanged: u32,
+    failed: u32,
+    failures: Vec<metadata::MetadataApplyFailure>,
+    updated_tracks: Vec<Track>,
+}
+
+#[tauri::command]
+async fn apply_library_metadata(
+    app: tauri::AppHandle,
+    overwrite_existing: bool,
+) -> Result<MetadataApplyResponse, String> {
+    let dir = cache_dir(&app);
+    let covers = dir.join("covers");
+    tauri::async_runtime::spawn_blocking(move || -> Result<MetadataApplyResponse, String> {
+        let outcome = metadata::apply(&app, overwrite_existing)?;
+        let mut tracks = load_cache(&dir).unwrap_or_default();
+        let mut updated_tracks = Vec::new();
+        let mut cache_changed = false;
+        for path in &outcome.updated_paths {
+            if let Some(mut fresh) = library::read_track_for_cache(Path::new(path), &covers) {
+                if let Some(existing) = tracks.iter_mut().find(|t| t.path == fresh.path) {
+                    fresh.added_secs = existing.added_secs;
+                    *existing = fresh.clone();
+                    cache_changed = true;
+                }
+                updated_tracks.push(fresh);
+            }
+        }
+        if cache_changed {
+            library::sort_tracks(&mut tracks);
+            save_cache(&dir, &tracks);
+        }
+        Ok(MetadataApplyResponse {
+            total: outcome.total,
+            updated: outcome.updated,
+            unchanged: outcome.unchanged,
+            failed: outcome.failed,
+            failures: outcome.failures,
+            updated_tracks,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -601,6 +876,16 @@ fn load_playlists_command(app: tauri::AppHandle) -> Vec<Playlist> {
 #[tauri::command]
 fn save_playlists_command(app: tauri::AppHandle, playlists: Vec<Playlist>) {
     save_playlists(&data_dir(&app), &playlists);
+}
+
+#[tauri::command]
+fn load_history_command(app: tauri::AppHandle) -> PlayHistory {
+    load_history(&data_dir(&app))
+}
+
+#[tauri::command]
+fn save_history_command(app: tauri::AppHandle, history: PlayHistory) {
+    save_history(&data_dir(&app), &history);
 }
 
 #[tauri::command]
@@ -810,6 +1095,21 @@ pub fn run() {
                 })
                 .unwrap_or_default();
             equalizer::set_config(eq_enabled, &eq_gains);
+            let watch_enabled = cfg
+                .get("watch_library")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            watch::configure(
+                app.handle().clone(),
+                watch_enabled,
+                resolved_music_dir(app.handle()),
+                cache_dir(app.handle()),
+            );
+            let minimize_to_tray = cfg
+                .get("minimize_to_tray")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            tray::setup(app.handle(), minimize_to_tray);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -826,10 +1126,22 @@ pub fn run() {
             clear_cache,
             reset_app_data,
             list_subdirs,
+            read_image_file,
             get_app_version,
             load_library,
             scan_library,
+            cancel_library_scan,
             update_track_metadata,
+            update_tracks_metadata,
+            lookup_track_metadata,
+            analyze_library_loudness,
+            cancel_loudness_analysis,
+            discard_loudness_analysis,
+            apply_loudness_tags,
+            analyze_library_metadata,
+            cancel_metadata_analysis,
+            discard_metadata_analysis,
+            apply_library_metadata,
             start_crossfade,
             play_track,
             prepare_track,
@@ -853,6 +1165,8 @@ pub fn run() {
             set_current_duration,
             load_playlists_command,
             save_playlists_command,
+            load_history_command,
+            save_history_command,
             load_lyrics,
             fetch_lyrics,
             fetch_lyrics_batch,
@@ -864,6 +1178,7 @@ pub fn run() {
         .expect("error while running Lokal")
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {
+                watch::stop();
                 install::purge_pending_data();
             }
         });

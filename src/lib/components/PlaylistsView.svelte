@@ -263,7 +263,7 @@
   {:else}
     <div class="grid grid-cols-3 gap-4">
       {#each playlists as p}
-        <div class="relative rounded-xl bg-[var(--panel)] border border-[var(--border)] p-4 hover:border-[var(--accent)] transition group">
+        <div class="cv-card relative rounded-xl bg-[var(--panel)] border border-[var(--border)] p-4 hover:border-[var(--accent)] transition group">
           <button onclick={() => onSelectPlaylist(p.id)} class="w-full text-left">
             <div class="text-sm font-semibold truncate pr-8">{p.name}</div>
             <div class="text-[11px] text-[var(--muted)] mt-1">{p.track_ids.length} tracks</div>
