@@ -41,8 +41,8 @@ Lokal scans a local music folder, reads embedded metadata and cover art, and pla
 ### Arch Linux
 
 ```bash
-sudo pacman -S --needed base-devel webkit2gtk-4.1 curl wget file openssl \
-  alsa-lib dbus librsvg cmake clang nodejs npm
+sudo pacman -S --needed base-devel webkit2gtk-4.1 curl wget file \
+  alsa-lib dbus librsvg libappindicator patchelf nodejs npm
 ```
 
 ### Debian / Ubuntu
@@ -51,18 +51,16 @@ sudo pacman -S --needed base-devel webkit2gtk-4.1 curl wget file openssl \
 sudo apt update
 sudo apt install -y \
   build-essential \
+  pkg-config \
   curl \
   wget \
   file \
-  libssl-dev \
   libwebkit2gtk-4.1-dev \
   libayatana-appindicator3-dev \
   librsvg2-dev \
   libasound2-dev \
   libdbus-1-dev \
   patchelf \
-  cmake \
-  clang \
   nodejs \
   npm
 ```
