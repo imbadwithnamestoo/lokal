@@ -72,7 +72,7 @@ pub fn configure(app: AppHandle, enabled: bool, root: Option<PathBuf>, cache_dir
     }
 
     let _ = std::thread::Builder::new()
-        .name("lokal-library-watch".into())
+        .name("lokalmusic-library-watch".into())
         .spawn(move || watch_loop(app, root, cache_dir, stop));
 }
 

@@ -920,7 +920,7 @@ async fn fetch_lyrics(
     duration_secs: u64,
 ) -> Result<Option<String>, String> {
     let client = reqwest::Client::builder()
-        .user_agent(concat!("Lokal/", env!("CARGO_PKG_VERSION"), " (https://github.com/imbad/lokal)"))
+        .user_agent(concat!("LokalMusic/", env!("CARGO_PKG_VERSION"), " (https://github.com/imbad/lokal)"))
         .build()
         .map_err(|e| e.to_string())?;
     let lyrics = lookup_lyrics(&client, &artist, &title, &album, duration_secs).await;
@@ -1010,7 +1010,7 @@ async fn fetch_lyrics_batch(
     tracks: Vec<BatchTrack>,
 ) -> Result<BatchResult, String> {
     let client = reqwest::Client::builder()
-        .user_agent(concat!("Lokal/", env!("CARGO_PKG_VERSION"), " (https://github.com/imbad/lokal)"))
+        .user_agent(concat!("LokalMusic/", env!("CARGO_PKG_VERSION"), " (https://github.com/imbad/lokal)"))
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -1071,6 +1071,9 @@ fn url_encode(s: &str) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_window(app);
+        }))
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             player::set_app_handle(app.handle().clone());
@@ -1175,7 +1178,7 @@ pub fn run() {
             install::uninstall_app
         ])
         .build(tauri::generate_context!())
-        .expect("error while running Lokal")
+        .expect("error while running Lokal Music")
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {
                 watch::stop();

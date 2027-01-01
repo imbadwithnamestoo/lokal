@@ -285,7 +285,7 @@ export async function seekRelative(delta: number) {
     pendingSeekTarget = target;
     markSeekPending();
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("lokal:seek", { detail: target }));
+      window.dispatchEvent(new CustomEvent("lokalmusic:seek", { detail: target }));
     }
     await invoke("seek_audio", { secs: target });
   } catch (e) {

@@ -12,7 +12,7 @@ pub fn set_minimize_to_tray(app: &AppHandle, enabled: bool) {
     if !enabled {
         HIDDEN_BY_MINIMIZE.store(false, Ordering::SeqCst);
     }
-    if let Some(tray) = app.tray_by_id("lokal-tray") {
+    if let Some(tray) = app.tray_by_id("lokalmusic-tray") {
         let _ = tray.set_visible(enabled);
     }
 }
@@ -21,7 +21,7 @@ pub fn setup(app: &AppHandle, minimize_to_tray: bool) {
     MINIMIZE_TO_TRAY.store(minimize_to_tray, Ordering::SeqCst);
     match build_tray(app) {
         Ok(()) => {
-            if let Some(tray) = app.tray_by_id("lokal-tray") {
+            if let Some(tray) = app.tray_by_id("lokalmusic-tray") {
                 let _ = tray.set_visible(minimize_to_tray);
             }
         }
@@ -31,19 +31,19 @@ pub fn setup(app: &AppHandle, minimize_to_tray: bool) {
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let toggle = MenuItem::with_id(app, "toggle", "Show / Hide Lokal", true, None::<&str>)?;
+    let toggle = MenuItem::with_id(app, "toggle", "Show / Hide Lokal Music", true, None::<&str>)?;
     let play_pause = MenuItem::with_id(app, "play_pause", "Play / Pause", true, None::<&str>)?;
     let prev = MenuItem::with_id(app, "prev", "Previous Track", true, None::<&str>)?;
     let next = MenuItem::with_id(app, "next", "Next Track", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Lokal", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Lokal Music", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[&toggle, &play_pause, &prev, &next, &separator, &quit],
     )?;
 
-    let mut builder = TrayIconBuilder::with_id("lokal-tray")
-        .tooltip("Lokal")
+    let mut builder = TrayIconBuilder::with_id("lokalmusic-tray")
+        .tooltip("Lokal Music")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -98,7 +98,7 @@ fn toggle_window(app: &AppHandle) {
     }
 }
 
-fn show_window(app: &AppHandle) {
+pub(crate) fn show_window(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };

@@ -114,7 +114,7 @@
       crossfadeArmedPath = null;
       invoke("discard_preload").catch(() => {});
     };
-    window.addEventListener("lokal:output-changed", onOutputChanged);
+    window.addEventListener("lokalmusic:output-changed", onOutputChanged);
 
     const onPointerUp = () => {
       if (dragging) dragging = false;
@@ -130,7 +130,7 @@
       preloadedTargetPath = null;
       crossfadeArmedPath = null;
     };
-    window.addEventListener("lokal:seek", onExternalSeek);
+    window.addEventListener("lokalmusic:seek", onExternalSeek);
 
     const onSleepEnded = () => {
       progress = 0;
@@ -140,7 +140,7 @@
       crossfadeArmedPath = null;
       clearSeekPending();
     };
-    window.addEventListener("lokal:sleep-ended", onSleepEnded);
+    window.addEventListener("lokalmusic:sleep-ended", onSleepEnded);
 
     listen<number>("mpris:volume", (e) => {
       const amplitude = Number(e.payload);
@@ -169,11 +169,11 @@
 
     return () => {
       disposed = true;
-      window.removeEventListener("lokal:output-changed", onOutputChanged);
+      window.removeEventListener("lokalmusic:output-changed", onOutputChanged);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
-      window.removeEventListener("lokal:seek", onExternalSeek);
-      window.removeEventListener("lokal:sleep-ended", onSleepEnded);
+      window.removeEventListener("lokalmusic:seek", onExternalSeek);
+      window.removeEventListener("lokalmusic:sleep-ended", onSleepEnded);
       unlistenVolume?.();
     };
   });

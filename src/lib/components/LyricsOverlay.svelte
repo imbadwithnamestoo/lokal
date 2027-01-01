@@ -101,9 +101,9 @@
       loaded = true;
       fetchError = false;
     };
-    window.addEventListener("lokal:lyrics-ready", onLyricsReady);
+    window.addEventListener("lokalmusic:lyrics-ready", onLyricsReady);
     return () => {
-      window.removeEventListener("lokal:lyrics-ready", onLyricsReady);
+      window.removeEventListener("lokalmusic:lyrics-ready", onLyricsReady);
       previous?.focus?.();
     };
   });
@@ -180,7 +180,7 @@
       if (!raw) fetchError = true;
       if (raw) {
         window.dispatchEvent(
-          new CustomEvent("lokal:lyrics-ready", { detail: { path, raw } })
+          new CustomEvent("lokalmusic:lyrics-ready", { detail: { path, raw } })
         );
       }
     } catch (e) {

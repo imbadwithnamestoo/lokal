@@ -597,7 +597,7 @@
     installMessage = "";
     try {
       installStatus = await invoke<InstallStatus>("install_app");
-      installMessage = "Lokal installed. You can launch it from your app menu.";
+      installMessage = "Lokal Music installed. You can launch it from your app menu.";
     } catch (e) {
       installError = String(e);
       await loadInstallStatus();
@@ -617,8 +617,8 @@
       confirmUninstall = false;
       removeDataOnUninstall = false;
       installMessage = removeData
-        ? "Uninstalled. Lokal will close now."
-        : "Uninstalled. You can close Lokal now.";
+        ? "Uninstalled. Lokal Music will close now."
+        : "Uninstalled. You can close Lokal Music now.";
     } catch (e) {
       installError = String(e);
       await loadInstallStatus();
@@ -690,7 +690,7 @@
     try {
       await invoke("set_output_device", { name: next || null });
       await setStoredOutputDevice(next || null);
-      window.dispatchEvent(new Event("lokal:output-changed"));
+      window.dispatchEvent(new Event("lokalmusic:output-changed"));
     } catch (e) {
       deviceError = String(e);
       selectedDevice = prev;
@@ -724,7 +724,7 @@
     resetMessage = "";
     try {
       await invoke("reset_app_data");
-      resetMessage = "App data cleared. Lokal will close now.";
+      resetMessage = "App data cleared. Lokal Music will close now.";
       confirmReset = false;
     } catch (e) {
       resetError = String(e);
@@ -772,7 +772,7 @@
         </nav>
         <div class="px-4 py-3 flex items-center gap-2 text-[10px] text-[var(--muted)] shrink-0">
           <img src="/icon.png" alt="" class="w-4 h-4 shrink-0 object-contain" />
-          <span>Lokal{version ? ` v${version}` : ""}</span>
+          <span>Lokal Music{version ? ` v${version}` : ""}</span>
         </div>
       </aside>
 
@@ -903,7 +903,7 @@
                   <div class="min-w-0">
                     <div class="text-xs text-[var(--text)]">Refresh on startup</div>
                     <div class="text-[11px] text-[var(--muted)] mt-0.5">
-                      Incrementally check the music folder for new, changed, or removed files when Lokal opens.
+                      Incrementally check the music folder for new, changed, or removed files when Lokal Music opens.
                     </div>
                   </div>
                   <button
@@ -926,7 +926,7 @@
                   <div class="min-w-0">
                     <div class="text-xs text-[var(--text)]">Watch music folder</div>
                     <div class="text-[11px] text-[var(--muted)] mt-0.5">
-                      Automatically update the library while Lokal is open when files or folder artwork change.
+                      Automatically update the library while Lokal Music is open when files or folder artwork change.
                     </div>
                   </div>
                   <button
@@ -1184,7 +1184,7 @@
               <div class="flex items-start gap-2 text-[11px] text-[var(--muted)] rounded-lg border border-[var(--border)] p-3">
                 <Info size={13} class="mt-0.5 shrink-0" />
                 <div>
-                  Lokal reads embedded tags and cover art from audio files. Supported formats:
+                  Lokal Music reads embedded tags and cover art from audio files. Supported formats:
                   MP3, FLAC, OGG, M4A, and WAV. The default folder is{" "}
                   <code class="text-[var(--text)]">~/Music</code>.
                 </div>
@@ -1261,7 +1261,7 @@
                 <div class="min-w-0">
                   <div class="text-xs text-[var(--text)]">Minimize to tray</div>
                   <div class="text-[11px] text-[var(--muted)] mt-0.5">
-                    Show the tray icon and hide Lokal to it when minimized. The tray menu can
+                    Show the tray icon and hide Lokal Music to it when minimized. The tray menu can
                     show the window and control playback.
                   </div>
                 </div>
@@ -1794,7 +1794,7 @@
                     <div class="text-[11px] text-[var(--muted)] mt-0.5">
                       {#if confirmReset}
                         Deletes settings, playlists, playback session, and cache. Music and lyric
-                        files are not touched. Lokal will close afterwards.
+                        files are not touched. Lokal Music will close afterwards.
                       {:else}
                         Delete all settings, playlists, playback session, and cached library data.
                       {/if}
@@ -1842,11 +1842,11 @@
                 <Info size={13} class="mt-0.5 shrink-0" />
                 <div>
                   Caches live under{" "}
-                  <code class="text-[var(--text)]">~/.cache/com.imbad.lokal/</code> (tracks.json,
+                  <code class="text-[var(--text)]">~/.cache/com.imbad.lokalmusic/</code> (tracks.json,
                   covers/). Settings live under{" "}
-                  <code class="text-[var(--text)]">~/.config/com.imbad.lokal/</code>, while
+                  <code class="text-[var(--text)]">~/.config/com.imbad.lokalmusic/</code>, while
                   playlists and the playback session live under{" "}
-                  <code class="text-[var(--text)]">~/.local/share/com.imbad.lokal/</code>.
+                  <code class="text-[var(--text)]">~/.local/share/com.imbad.lokalmusic/</code>.
                   Lyrics are stored as .lrc files beside your audio files.
                 </div>
               </div>
@@ -1860,7 +1860,7 @@
               {:else if !installStatus.supported}
                 <div class="flex items-start gap-2 text-[11px] text-[var(--muted)] rounded-lg border border-[var(--border)] p-3">
                   <Info size={13} class="mt-0.5 shrink-0" />
-                  <div>Installing Lokal on the desktop is only available on Linux.</div>
+                  <div>Installing Lokal Music on the desktop is only available on Linux.</div>
                 </div>
               {:else}
                 <div class="rounded-lg bg-[var(--bg)] border border-[var(--border)] p-3">
@@ -1879,7 +1879,7 @@
                         </span>
                       </div>
                       <div class="text-[11px] text-[var(--muted)] mt-0.5">
-                        Copies Lokal to your local bin folder, adds an app menu entry, and installs
+                        Copies Lokal Music to your local bin folder, adds an app menu entry, and installs
                         its icon so you can launch it like any other app.
                       </div>
                     </div>
@@ -1932,7 +1932,7 @@
                 {#if installStatus.has_artifacts}
                   {#if confirmUninstall}
                     <div class="rounded-lg bg-[var(--bg)] border border-red-400/30 p-3">
-                      <div class="text-xs text-[var(--text)]">Uninstall Lokal?</div>
+                      <div class="text-xs text-[var(--text)]">Uninstall Lokal Music?</div>
                       <div class="text-[11px] text-[var(--muted)] mt-0.5">
                         This removes the installed app, the app menu entry, and its icons.
                       </div>
@@ -1948,7 +1948,7 @@
                         <span>
                           Also delete app data
                           <span class="block text-[var(--muted)]">
-                            Library cache, playlists, settings, and session state. Lokal will close
+                            Library cache, playlists, settings, and session state. Lokal Music will close
                             afterwards.
                           </span>
                         </span>

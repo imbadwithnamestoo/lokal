@@ -8,10 +8,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 use tauri::Manager;
 
-const BINARY_NAME: &str = "lokal";
-const DESKTOP_FILE_NAME: &str = "lokal.desktop";
-const ICON_FILE_NAME: &str = "lokal.png";
-const ICON_NAME: &str = "lokal";
+const BINARY_NAME: &str = "lokalmusic";
+const DESKTOP_FILE_NAME: &str = "lokalmusic.desktop";
+const ICON_FILE_NAME: &str = "lokalmusic.png";
+const ICON_NAME: &str = "lokalmusic";
 
 #[cfg(target_os = "linux")]
 const ICON_FILES: [(&str, &[u8]); 5] = [
@@ -198,7 +198,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
         ".{}.tmp.{}",
         path.file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or("lokal"),
+            .unwrap_or("lokalmusic"),
         std::process::id()
     ));
     std::fs::write(&temp, bytes)
@@ -284,7 +284,7 @@ fn desktop_entry(binary: &Path) -> String {
         "[Desktop Entry]\n\
          Type=Application\n\
          Version=1.0\n\
-         Name=Lokal\n\
+         Name=Lokal Music\n\
          Comment=Lightweight local music player\n\
          Exec={exec}\n\
          Icon={ICON_NAME}\n\
@@ -292,7 +292,7 @@ fn desktop_entry(binary: &Path) -> String {
          Categories=AudioVideo;Audio;Player;\n\
          Keywords=music;player;audio;local;\n\
          StartupNotify=true\n\
-         StartupWMClass=lokal\n"
+         StartupWMClass=lokalmusic\n"
     )
 }
 
@@ -452,20 +452,20 @@ mod tests {
     #[test]
     fn quotes_exec_paths_with_spaces() {
         assert_eq!(
-            desktop_exec_path(Path::new("/home/a b/.local/bin/lokal")),
-            "\"/home/a b/.local/bin/lokal\""
+            desktop_exec_path(Path::new("/home/a b/.local/bin/lokalmusic")),
+            "\"/home/a b/.local/bin/lokalmusic\""
         );
         assert_eq!(
-            desktop_exec_path(Path::new("/home/user/.local/bin/lokal")),
-            "/home/user/.local/bin/lokal"
+            desktop_exec_path(Path::new("/home/user/.local/bin/lokalmusic")),
+            "/home/user/.local/bin/lokalmusic"
         );
     }
 
     #[test]
     fn desktop_entry_has_expected_fields() {
-        let entry = desktop_entry(Path::new("/home/user/.local/bin/lokal"));
-        assert!(entry.contains("Exec=/home/user/.local/bin/lokal\n"));
-        assert!(entry.contains("Icon=lokal\n"));
+        let entry = desktop_entry(Path::new("/home/user/.local/bin/lokalmusic"));
+        assert!(entry.contains("Exec=/home/user/.local/bin/lokalmusic\n"));
+        assert!(entry.contains("Icon=lokalmusic\n"));
         assert!(entry.contains("Categories=AudioVideo;Audio;Player;\n"));
     }
 }

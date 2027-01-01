@@ -49,10 +49,10 @@
       const target = Number((e as CustomEvent<number>).detail);
       if (Number.isFinite(target)) progress = target;
     };
-    window.addEventListener("lokal:seek", onExternalSeek);
+    window.addEventListener("lokalmusic:seek", onExternalSeek);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("lokal:seek", onExternalSeek);
+      window.removeEventListener("lokalmusic:seek", onExternalSeek);
     };
   });
 
@@ -89,7 +89,7 @@
     progress = secs;
     dragging = false;
     markSeekPending(450);
-    window.dispatchEvent(new CustomEvent("lokal:seek", { detail: secs }));
+    window.dispatchEvent(new CustomEvent("lokalmusic:seek", { detail: secs }));
     invoke("seek_audio", { secs }).catch(() => {});
   }
 

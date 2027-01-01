@@ -1085,7 +1085,7 @@ mod tests {
     #[test]
     fn reads_cover_images_and_rejects_unknown_formats() {
         let unique = format!(
-            "lokal-cover-test-{}-{}",
+            "lokalmusic-cover-test-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -1132,7 +1132,7 @@ mod tests {
     #[test]
     fn incremental_scan_uses_folder_art_and_proper_extension() {
         let unique = format!(
-            "lokal-scan-test-{}-{}",
+            "lokalmusic-scan-test-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(UNIX_EPOCH)

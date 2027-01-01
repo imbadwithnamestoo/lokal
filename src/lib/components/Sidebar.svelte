@@ -49,8 +49,8 @@
     onSelectDecade: (decade: number) => void;
   } = $props();
 
-  const GENRES_KEY = "lokal_sidebar_genres_expanded";
-  const DECADES_KEY = "lokal_sidebar_decades_expanded";
+  const GENRES_KEY = "lokalmusic_sidebar_genres_expanded";
+  const DECADES_KEY = "lokalmusic_sidebar_decades_expanded";
 
   let genresExpanded = $state(true);
   let decadesExpanded = $state(true);
@@ -122,8 +122,8 @@
         class="w-12 h-12 shrink-0 object-contain drop-shadow-[0_4px_10px_color-mix(in_srgb,var(--accent)_30%,transparent)]"
       />
       <div class="min-w-0">
-        <div class="text-sm font-semibold leading-tight tracking-tight">Lokal</div>
-        <div class="text-[10px] text-[var(--muted)] uppercase tracking-wider">Local Music</div>
+        <div class="text-sm font-semibold leading-tight tracking-tight">Lokal Music</div>
+        <div class="text-[10px] text-[var(--muted)] uppercase tracking-wider">Local Music Player</div>
       </div>
     </div>
   </div>

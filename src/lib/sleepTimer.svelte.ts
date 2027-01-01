@@ -3,7 +3,7 @@ import { notify, notifyError } from "./toast.svelte";
 import { playerState, setPlaybackPosition } from "./player.svelte";
 
 export const SLEEP_FADE_OPTIONS = [0, 5, 10, 15, 20, 30] as const;
-const FADE_STORAGE_KEY = "lokal_sleep_fade_secs";
+const FADE_STORAGE_KEY = "lokalmusic_sleep_fade_secs";
 
 function initialFadeSecs(): number {
   try {
@@ -133,7 +133,7 @@ async function beginFade(id: number) {
       playerState.playing = false;
       setPlaybackPosition(0);
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("lokal:sleep-ended"));
+        window.dispatchEvent(new Event("lokalmusic:sleep-ended"));
       }
     }
   }

@@ -20,7 +20,7 @@ export interface TrackSort {
 
 export const DEFAULT_TRACK_SORT: TrackSort = { key: "default", dir: "asc" };
 
-const STORAGE_KEY = "lokal_track_sort";
+const STORAGE_KEY = "lokalmusic_track_sort";
 
 const VALID_KEYS: TrackSortKey[] = [
   "default",

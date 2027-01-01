@@ -341,7 +341,7 @@
         const raw = await invoke<string | null>("fetch_lyrics", meta);
         if (raw) {
           window.dispatchEvent(
-            new CustomEvent("lokal:lyrics-ready", { detail: { path, raw } })
+            new CustomEvent("lokalmusic:lyrics-ready", { detail: { path, raw } })
           );
         }
       } catch {

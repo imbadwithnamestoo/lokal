@@ -43,7 +43,7 @@ mod tests {
     #[test]
     fn history_round_trips_through_disk() {
         let dir = std::env::temp_dir().join(format!(
-            "lokal-history-test-{}-{}",
+            "lokalmusic-history-test-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "lokal",
-  "version": "2.0.0",
-  "identifier": "com.imbad.lokal",
+  "productName": "Lokal Music",
+  "version": "2.1.1",
+  "identifier": "com.imbad.lokalmusic",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Lokal",
+        "title": "Lokal Music",
         "width": 1280,
         "height": 800,
         "minWidth": 1024,

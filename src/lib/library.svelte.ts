@@ -28,7 +28,7 @@ export {
   remapFavoriteAlbumKeys as remapFavoriteKeys,
 };
 
-const FAVORITES_STORAGE_KEY = "lokal_fav_albums";
+const FAVORITES_STORAGE_KEY = "lokalmusic_fav_albums";
 
 export interface ScanProgress {
   phase: string;

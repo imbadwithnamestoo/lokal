@@ -114,7 +114,7 @@ export function applyAppearance() {
 function mirrorForPrePaint() {
   try {
     localStorage.setItem(
-      "lokal_preferences",
+      "lokalmusic_preferences",
       JSON.stringify({ theme: settingsState.theme, accent: settingsState.accent })
     );
   } catch {}

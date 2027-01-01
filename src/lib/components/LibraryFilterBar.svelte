@@ -24,7 +24,7 @@
     query?: string;
   } = $props();
 
-  const STORAGE_KEY = "lokal_browse_filters_expanded";
+  const STORAGE_KEY = "lokalmusic_browse_filters_expanded";
 
   let expanded = $state(false);
   let showAllGenres = $state(false);

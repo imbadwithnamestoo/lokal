@@ -420,7 +420,7 @@ fn encode_component(value: &str) -> String {
 fn catalog_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(concat!(
-            "Lokal/",
+            "LokalMusic/",
             env!("CARGO_PKG_VERSION"),
             " (https://github.com/imbadwithnamestoo/lokal)"
         ))

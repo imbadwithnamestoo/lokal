@@ -1,8 +1,8 @@
-# Lokal
+# Lokal Music
 
 A lightweight local music player for Linux, built with Tauri, Rust, Svelte, and Tailwind CSS.
 
-Lokal scans a local music folder, reads embedded metadata and cover art, and plays your library natively with no cloud account. Lyrics can optionally be fetched from LRCLIB, and genre/year tags can optionally be filled from the Deezer catalog.
+Lokal Music scans a local music folder, reads embedded metadata and cover art, and plays your library natively with no cloud account. Lyrics can optionally be fetched from LRCLIB, and genre/year tags can optionally be filled from the Deezer catalog.
 
 ## Features
 
@@ -89,18 +89,18 @@ npm run tauri build
 
 Outputs:
 
-- `src-tauri/target/release/lokal`
+- `src-tauri/target/release/lokalmusic`
 - `src-tauri/target/release/bundle/`
 
 ## Running the release binary
 
 ```bash
-./src-tauri/target/release/lokal
+./src-tauri/target/release/lokalmusic
 ```
 
 ## Desktop Install
 
-A release build can install itself from **Settings → Desktop** on Linux, without sudo. It copies the app to `~/.local/bin/lokal` (or `$XDG_BIN_HOME`), adds `~/.local/share/applications/lokal.desktop`, and installs icons under `~/.local/share/icons/hicolor/`.
+A release build can install itself from **Settings → Desktop** on Linux, without sudo. It copies the app to `~/.local/bin/lokalmusic` (or `$XDG_BIN_HOME`), adds `~/.local/share/applications/lokalmusic.desktop`, and installs icons under `~/.local/share/icons/hicolor/`.
 
 Uninstalling removes the app, menu entry, and icons, and can optionally delete app data.
 
@@ -118,25 +118,25 @@ The default music folder is `$HOME/Music`.
 
 ## Data Locations
 
-Lokal follows the XDG base directory layout on Linux (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `XDG_CACHE_HOME` are respected):
+Lokal Music follows the XDG base directory layout on Linux (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `XDG_CACHE_HOME` are respected):
 
 ```text
-~/.config/com.imbad.lokal/
+~/.config/com.imbad.lokalmusic/
 └── config.json     # music folder, playback, appearance, and lyric preferences
 
-~/.local/share/com.imbad.lokal/
+~/.local/share/com.imbad.lokalmusic/
 ├── playlists.json  # user playlists
 ├── history.json    # play counts and last-played timestamps per track
 └── session.json    # last playback queue and position
 
-~/.cache/com.imbad.lokal/
+~/.cache/com.imbad.lokalmusic/
 ├── tracks.json     # cached scanned library (with file mtime/size for incremental scans)
 └── covers/         # extracted or folder album art (.jpg, .png, .webp, ...)
 ```
 
-On first launch, Lokal moves any existing `config.json`, `playlists.json`, and `session.json` from the old cache directory into the new locations.
+On first launch, Lokal Music moves any existing `config.json`, `playlists.json`, and `session.json` from the old cache directory into the new locations.
 
-Fetched lyrics are saved as `.lrc` files next to the audio files. **Clear cache** removes only the rebuildable library index and covers. **Reset app data** deletes settings, playlists, play history, session, and cache, then closes Lokal; music and lyric files are left untouched.
+Fetched lyrics are saved as `.lrc` files next to the audio files. **Clear cache** removes only the rebuildable library index and covers. **Reset app data** deletes settings, playlists, play history, session, and cache, then closes Lokal Music; music and lyric files are left untouched.
 
 ## Keyboard Shortcuts
 

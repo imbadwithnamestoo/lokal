@@ -138,8 +138,8 @@ fn apply_volumes(inner: &Inner) {
 
 fn init_mpris(inner: &'static Inner) {
     let config = PlatformConfig {
-        dbus_name: "lokal",
-        display_name: "Lokal",
+        dbus_name: "lokalmusic",
+        display_name: "Lokal Music",
         hwnd: None,
     };
     let mut controls = match MediaControls::new(config) {
@@ -163,7 +163,7 @@ fn init_mpris(inner: &'static Inner) {
     *inner.mpris_tx.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
 
     let _ = std::thread::Builder::new()
-        .name("lokal-mpris".into())
+        .name("lokalmusic-mpris".into())
         .spawn(move || {
             for cmd in rx {
                 match cmd {
@@ -644,7 +644,7 @@ pub fn start_crossfade(
 
     let total_steps = (fade / 0.04).ceil().max(1.0) as u32;
     let _ = std::thread::Builder::new()
-        .name("lokal-crossfade".into())
+        .name("lokalmusic-crossfade".into())
         .spawn(move || {
             let mut progress = 0.0f32;
             let step = 1.0 / total_steps as f32;
@@ -1182,7 +1182,7 @@ pub fn queue_seek(secs: f64) {
     let tx = SEEK_TX.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<f64>();
         let _ = std::thread::Builder::new()
-            .name("lokal-seek".into())
+            .name("lokalmusic-seek".into())
             .spawn(move || {
                 while let Ok(first) = rx.recv() {
                     let mut latest = first;

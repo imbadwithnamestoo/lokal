@@ -67,8 +67,8 @@
       fetchError = false;
       activeIndex = -1;
     };
-    window.addEventListener("lokal:lyrics-ready", onLyricsReady);
-    return () => window.removeEventListener("lokal:lyrics-ready", onLyricsReady);
+    window.addEventListener("lokalmusic:lyrics-ready", onLyricsReady);
+    return () => window.removeEventListener("lokalmusic:lyrics-ready", onLyricsReady);
   });
 
   $effect(() => {
@@ -167,7 +167,7 @@
       activeIndex = -1;
       if (raw) {
         window.dispatchEvent(
-          new CustomEvent("lokal:lyrics-ready", { detail: { path: track.path, raw } })
+          new CustomEvent("lokalmusic:lyrics-ready", { detail: { path: track.path, raw } })
         );
       }
     } catch (e) {

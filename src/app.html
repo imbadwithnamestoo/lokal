@@ -5,11 +5,11 @@
     <link rel="icon" href="%sveltekit.assets%/favicon.png" />
     <link rel="apple-touch-icon" href="%sveltekit.assets%/icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Lokal</title>
+    <title>Lokal Music</title>
     <script>
       (function () {
         try {
-          var raw = localStorage.getItem("lokal_preferences");
+          var raw = localStorage.getItem("lokalmusic_preferences");
           var p = raw ? JSON.parse(raw) : null;
           var theme = p && (p.theme === "light" || p.theme === "dark" || p.theme === "system")
             ? p.theme
